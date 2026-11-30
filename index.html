@@ -299,6 +299,7 @@ body.resizing-dock{cursor:col-resize;user-select:none}
 .pict-tile img{width:28px;height:28px}
 .pict-tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pict-tile:hover{border-color:var(--md-sys-color-primary)}
+.dt-tile[aria-pressed="true"]{border:2px solid var(--md-sys-color-primary);background:#e6f6fa}.dt-tile[aria-pressed="false"] img{opacity:.45}
 .symb-tile{min-height:72px}.symb-tile img{width:44px;height:44px;object-fit:contain}
 .sym-h{margin:16px 0 8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--md-sys-color-on-surface-variant)}
 #sy-lists .sym-h:first-child{margin-top:8px}
@@ -1038,16 +1039,46 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
       </div>
       <section class="section" id="sec-sym" hidden>
         <h2>Simbologia</h2>
-        <p class="hint">Vegetação, guarda-sóis, espreguiçadeiras e mesas, inseridos na escala da folha (ou da imagem georreferenciada sob o ponto). Clique para inserir ou arraste para a folha.</p>
-        <div class="field"><label for="sy-pal">Cores ao inserir</label><select id="sy-pal"><option value="verde">Verde</option><option value="cinza">Cinza</option><option value="traco">Traço (preto e branco)</option></select></div>
+        <p class="hint">Padrões KV, vegetação em corte e mesas, inseridos na escala da folha (ou da imagem georreferenciada sob o ponto). Clique para inserir ou arraste para a folha.</p>
+        <div class="field"><label for="sy-pal">Cores da vegetação em corte (os padrões KV mantêm as cores do arquivo)</label><select id="sy-pal"><option value="verde">Verde</option><option value="cinza">Cinza</option><option value="traco">Traço (preto e branco)</option></select></div>
         <div class="row2">
           <div class="field"><label for="sy-size">Vegetação: copa ou altura (m)</label><input type="number" id="sy-size" min="0.2" max="60" step="0.5" placeholder="padrão"></div>
           <div class="field"><label for="sy-scale">Escala se a folha não tiver (1:)</label><input type="number" id="sy-scale" value="200" min="1" step="25"></div>
         </div>
-        <label class="check"><input type="checkbox" id="sy-vary" checked> Variar a forma de cada árvore ao inserir</label>
+        <label class="check"><input type="checkbox" id="sy-vary" checked> Variar a forma de cada árvore em corte ao inserir</label>
         <p class="info">Depois de inserido, o símbolo é um vetor: traço, tipo de linha, cores, transparência e hachura pela barra superior; cada cor separadamente em “Cores do elemento” (aba Objeto). Ctrl+Shift+G desagrupa as partes.</p>
         <p class="info" id="sy-status" aria-live="polite"></p>
         <div id="sy-lists"></div>
+      </section>
+      <section class="section" id="sec-dist" hidden>
+        <h2>Distribuir vegetação</h2>
+        <div class="seg" role="group" aria-label="Forma de distribuir" style="display:flex;margin-bottom:12px">
+          <button class="btn" id="dt-line" aria-pressed="true" style="flex:1">Em linha</button>
+          <button class="btn" id="dt-area" aria-pressed="false" style="flex:1">Em área</button>
+        </div>
+        <p class="hint dt-line-only">Desenhe uma linha, polilinha ou curva, selecione-a e clique em Distribuir. Na vegetação em corte, a base de cada árvore fica sobre a linha.</p>
+        <p class="hint dt-area-only" hidden>Desenhe uma forma fechada (retângulo, círculo, polígono ou curva fechada), selecione-a e clique em Distribuir.</p>
+        <p class="info" id="dt-pick-lbl">Símbolos sorteados (clique para incluir ou tirar):</p>
+        <div class="pict-grid" id="dt-pick" role="group" aria-labelledby="dt-pick-lbl"></div>
+        <div class="row2" style="margin-top:12px">
+          <div class="field"><label for="dt-sp" id="dt-sp-lbl">Espaçamento (m)</label><input type="number" id="dt-sp" value="6" min="0.2" step="0.5"></div>
+          <div class="field dt-area-only" hidden><label for="dt-irr">Irregularidade (%)</label><input type="number" id="dt-irr" value="40" min="0" max="100" step="10"></div>
+        </div>
+        <div class="row2 dt-line-only">
+          <div class="field"><label for="dt-jl">Desloc. longitudinal ± (m)</label><input type="number" id="dt-jl" value="0.5" min="0" step="0.25"></div>
+          <div class="field"><label for="dt-jt">Desloc. transversal ± (m)</label><input type="number" id="dt-jt" value="0.3" min="0" step="0.25"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="dt-sv">Variação de tamanho ± (%)</label><input type="number" id="dt-sv" value="20" min="0" max="90" step="5"></div>
+          <div class="field"><label for="dt-cv">Variação de cor (%)</label><input type="number" id="dt-cv" value="25" min="0" max="100" step="5"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="dt-rot" checked> Rotação aleatória (planta; copas com sombra não giram)</label>
+        <label class="check"><input type="checkbox" id="dt-del"> Apagar a linha ou forma guia depois</label>
+        <div class="btn-grid" style="margin-top:4px">
+          <button class="btn primary" id="dt-go">Distribuir</button>
+          <button class="btn" id="dt-again" disabled title="Troca o último conjunto distribuído por um novo sorteio, no mesmo trajeto">Sortear de novo</button>
+        </div>
+        <p class="info" id="dt-status" aria-live="polite" style="margin-top:8px"></p>
       </section>
       <section class="section" id="sec-labels" hidden>
         <h2>Rótulos</h2>
@@ -1199,7 +1230,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V105 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V107 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1260,7 +1291,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V105 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V107 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -3194,8 +3225,8 @@ function labelTile(pr) {
 LABEL_PRESETS.forEach(pr => $('#lb-grid').appendChild(labelTile(pr)));
 function setIconKind(k) {
   setPressed($('#pk-pict'), k === 'pict'); setPressed($('#pk-label'), k === 'label'); setPressed($('#pk-sym'), k === 'sym');
-  $('#sec-pict').hidden = $('#sec-svg').hidden = k !== 'pict'; $('#sec-labels').hidden = k !== 'label'; $('#sec-sym').hidden = k !== 'sym';
-  if (k === 'sym' && !$('#sy-lists').children.length && typeof renderSymbols === 'function') renderSymbols();
+  $('#sec-pict').hidden = $('#sec-svg').hidden = k !== 'pict'; $('#sec-labels').hidden = k !== 'label'; $('#sec-sym').hidden = $('#sec-dist').hidden = k !== 'sym';
+  if (k === 'sym' && !$('#sy-lists').children.length && typeof renderSymbols === 'function') { renderSymbols(); renderDistPick(); }
 }
 $('#pk-pict').onclick = () => setIconKind('pict'); $('#pk-label').onclick = () => setIconKind('label'); $('#pk-sym').onclick = () => setIconKind('sym');
 function addUser(obj, base, select) {
@@ -4487,7 +4518,7 @@ stageEl.addEventListener('drop', async e => {
   const ic = e.dataTransfer.getData('application/x-kv-icon');
   if (ic) { try { const d = JSON.parse(ic); await insertPict(d.lib, d.name, p); } catch (err) {} return; }
   const sy = e.dataTransfer.getData('application/x-kv-sym');
-  if (sy) { await insertSymbol(sy, p); return; }
+  if (sy) { await insertLibSymbol(sy, p); return; }
   const items = [...(e.dataTransfer.items || [])].filter(i => i.kind === 'file');
   const jobs = items.map(i => ({ file: i.getAsFile(), handleP: i.getAsFileSystemHandle ? i.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null) }));
   for (const j of jobs) {
@@ -5513,69 +5544,6 @@ function symJagged(cx, cy, R, rnd, o = {}) {
 function symScatter(cx, cy, R, rnd, n, ex = 1) { const out = []; while (out.length < n) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * R * 0.82; out.push([cx + Math.cos(a) * r * ex, cy + Math.sin(a) * r]); } return out; }
 
 /* ---------- vegetação em planta (nominal 600 cm) ---------- */
-const SYM_VP = [
-  { id: 'copa-recortada', name: 'Copa recortada', dim: 6, gen: (P, W, rnd) => symSvg(640, 640, symPath(symPoly(symJagged(320, 320, 300, rnd)), P.light, P.stroked ? P.line : '', W(0.18))) },
-  { id: 'copa-contorno', name: 'Copa em contorno', dim: 6, gen: (P, W, rnd) => symSvg(640, 640,
-      symPath(symPoly(symJagged(320, 320, 300, rnd, { depth: 0.2 })), P.stroked ? '#ffffff' : 'none', P.line, W(0.25)) +
-      symPath(symDots(symScatter(320, 320, 290, rnd, 26), 3.2), P.dot)) },
-  { id: 'copa-verde', name: 'Copa com contorno', dim: 6, gen: (P, W, rnd) => symSvg(640, 640,
-      symPath(symPoly(symJagged(320, 320, 300, rnd, { depth: 0.2 })), P.fill, P.line, W(0.25)) +
-      symPath(symDots(symScatter(320, 320, 290, rnd, 30), 3.2), P.dot)) },
-  { id: 'copa-folhas', name: 'Copa em folhas', dim: 5, gen: (P, W, rnd) => {
-      const c = 320, R = 300, n = 8, hw = Math.PI / n * 0.86; let leaves = '', veins = '';
-      for (let i = 0; i < n; i++) {
-        const a = i * 2 * Math.PI / n + rnd() * 0.15, pts = [], Q = (t, r) => [c + Math.cos(t) * r, c + Math.sin(t) * r];
-        for (let k = 0; k <= 8; k++) { const r = R * (0.1 + 0.85 * k / 8); pts.push(Q(a - hw * Math.pow(k / 8, 0.55), r)); }
-        const lobes = 3; for (let k = 0; k < lobes * 2; k++) { const t = a - hw + (k + 0.5) * hw / lobes; pts.push(Q(t, R * (k % 2 ? 0.88 : 1))); }
-        for (let k = 8; k >= 0; k--) { const r = R * (0.1 + 0.85 * k / 8); pts.push(Q(a + hw * Math.pow(k / 8, 0.55), r)); }
-        leaves += symPoly(pts);
-        veins += symLine([Q(a, R * 0.06), Q(a, R * 0.86)]) + symLine([Q(a, R * 0.42), Q(a - hw * 0.55, R * 0.86)]) + symLine([Q(a, R * 0.42), Q(a + hw * 0.55, R * 0.86)]);
-      }
-      return symSvg(640, 640, symPath(leaves, P.light, P.line, W(0.18)) + symPath(veins, '', P.line, W(0.13)));
-    } },
-  { id: 'copa-catavento', name: 'Copa raiada', dim: 6, gen: (P, W, rnd) => {
-      const c = 320, R = 300; let d = `M${c - R} ${c}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0Z`;
-      for (let i = 0; i < 13; i++) { const a = i * 2 * Math.PI / 13 + rnd() * 0.2, w = 0.05 + rnd() * 0.04, r0 = R * (0.4 + rnd() * 0.25), r1 = R * 0.96, Q = (t, r) => [c + Math.cos(t) * r, c + Math.sin(t) * r];
-        d += symPoly([Q(a, r0), Q(a - w, r1), Q(a + w, r1)]); }
-      return symSvg(640, 640, symPath(d, P.light, P.stroked ? P.line : '', W(0.18), ' fill-rule="evenodd"'));
-    } },
-  { id: 'copa-lobada', name: 'Copa lobada', dim: 6, gen: (P, W, rnd) => {
-      const c = 320, R = 270, sc = (r, n, k) => { let d = ''; for (let i = 0; i <= n; i++) { const a = i * 2 * Math.PI / n, b = (i - 0.5) * 2 * Math.PI / n, rr = r * (1 + (rnd() - 0.5) * 0.06);
-        d += i === 0 ? `M${symN(c + Math.cos(a) * rr)} ${symN(c + Math.sin(a) * rr)}` : `Q${symN(c + Math.cos(b) * rr * k)} ${symN(c + Math.sin(b) * rr * k)} ${symN(c + Math.cos(a) * rr)} ${symN(c + Math.sin(a) * rr)}`; } return d + 'Z'; };
-      return symSvg(640, 640, symPath(sc(R, 15, 1.2), P.fill, P.line, W(0.25)) + symPath(sc(R * 0.5, 7, 1.25), '', P.line, W(0.13)) + symPath(symDots([[c, c]], 8), P.line));
-    } },
-  { id: 'copa-ramos', name: 'Copa com ramos', dim: 6, gen: (P, W, rnd) => {
-      const c = 320, R = 300; let br = '';
-      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + rnd() * 0.4, Q = (t, r) => [c + Math.cos(t) * r, c + Math.sin(t) * r], m = R * (0.4 + rnd() * 0.15);
-        br += symLine([Q(a, 10), Q(a + 0.05, m), Q(a - 0.04, R * 0.85)]) + symLine([Q(a + 0.05, m), Q(a + 0.38, R * 0.78)]) + symLine([Q(a - 0.02, m * 0.7), Q(a - 0.36, R * 0.62)]); }
-      return symSvg(640, 640, symPath(`M${c - R} ${c}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0Z`, P.light, P.line, W(0.25)) + symPath(br, '', P.line, W(0.18)));
-    } },
-  { id: 'palmeira-p', name: 'Palmeira', dim: 5, gen: (P, W, rnd) => {
-      const c = 320, R = 300; let fr = '', rib = '';
-      for (let i = 0; i < 9; i++) { const a = i * 2 * Math.PI / 9 + (rnd() - 0.5) * 0.3, L = R * (0.85 + rnd() * 0.15), ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux, pts = [], back = [];
-        for (let k = 0; k <= 10; k++) { const s = k / 10, x = c + ux * L * s, y = c + uy * L * s, w = L * 0.13 * Math.sin(Math.PI * Math.min(1, s * 1.05)) * (k % 2 ? 0.55 : 1);
-          pts.push([x + nx * w, y + ny * w]); back.unshift([x - nx * w, y - ny * w]); }
-        fr += symPoly(pts.concat(back)); rib += symLine([[c, c], [c + ux * L * 0.97, c + uy * L * 0.97]]); }
-      return symSvg(640, 640, symPath(fr, P.fill, P.line, W(0.18)) + symPath(rib, '', P.line, W(0.13)) + symPath(symDots([[c, c]], 14), P.fill2, P.line, W(0.18)));
-    } },
-  { id: 'conifera-p', name: 'Conífera', dim: 4, gen: (P, W, rnd) => {
-      const c = 320, star = (n, r1, r2, off) => { const pts = []; for (let i = 0; i < n * 2; i++) { const a = off + i * Math.PI / n, r = (i % 2 ? r2 : r1) * (1 + (rnd() - 0.5) * 0.08); pts.push([c + Math.cos(a) * r, c + Math.sin(a) * r]); } return symPoly(pts); };
-      return symSvg(640, 640, symPath(star(26, 300, 235, 0), P.fill, P.line, W(0.25)) + symPath(star(16, 185, 140, 0.1), P.fill2, P.line, W(0.18)) + symPath(star(9, 80, 55, 0.2), P.light, P.line, W(0.13)));
-    } },
-  { id: 'arbusto-p', name: 'Arbusto', dim: 1.6, gen: (P, W, rnd) => {
-      let d = ''; [[300, 330, 190], [450, 260, 150], [430, 440, 140]].forEach(([x, y, r]) => { d += symPoly(symJagged(x, y, r, rnd, { n: 22, depth: 0.22 })); });
-      return symSvg(640, 640, symPath(d, P.fill, P.line, W(0.18)) + symPath(symDots(symScatter(360, 340, 220, rnd, 14), 4), P.dot));
-    } },
-  { id: 'macico-p', name: 'Maciço / forração', dim: 5, gen: (P, W, rnd) => symSvg(640, 400,
-      symPath(symPoly(symJagged(320, 200, 175, rnd, { n: 60, depth: 0.1, ex: 1.75, amp: 1.4 })), P.fill2, P.line, W(0.18)) +
-      symPath(symDots(symScatter(320, 200, 160, rnd, 40, 1.7), 3.5), P.dot)) },
-  { id: 'touceira-p', name: 'Touceira / gramínea', dim: 1, gen: (P, W, rnd) => {
-      const c = 320; let d = ''; for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, L = 300 * (0.45 + rnd() * 0.55), b = a + (rnd() - 0.5) * 0.5;
-        d += `M${c} ${c}Q${symN(c + Math.cos(a) * L * 0.6)} ${symN(c + Math.sin(a) * L * 0.6)} ${symN(c + Math.cos(b) * L)} ${symN(c + Math.sin(b) * L)}`; }
-      return symSvg(640, 640, symPath(d, '', P.line, W(0.18)));
-    } }
-];
-
 /* ---------- vegetação em corte / elevação (altura nominal em cm; chão na base do desenho) ---------- */
 function symBlob(x, y, r, rnd) { const n = 6, pts = []; for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n + rnd() * 0.5, rr = r * (0.55 + rnd() * 0.6); pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); } return symPoly(pts); }
 /* folhagem em tufos: base, sombra e luz — imita a textura das referências com poucos caminhos vetoriais */
@@ -5680,34 +5648,39 @@ function symTable(P, W, w, h, top, chairs) {
   const sw = W(0.18);
   return symSvg(w, h, symPath(seats, P.furn, P.fline, sw) + symPath(backs, P.fshade, P.fline, sw) + symPath(top, P.furn, P.fline, W(0.25)));
 }
-function symLounger(x, y) { return { frame: symRect(x, y, 70, 195), back: symRect(x + 4, y + 4, 62, 58), seat: symRect(x + 4, y + 66, 62, 125) }; }
+function symLounger(x, y) { return { frame: symRect(x, y, 60, 200), back: symLine([[x, y + 80], [x + 60, y + 80]]), seat: '' }; }   /* mesma geometria do bloco da KV */
 const SYM_MOB = [
-  { id: 'guarda-sol-q', name: 'Guarda-sol quadrado', gen: (P, W) => {
-      const s = 250, c = 125; const tri = (a, b) => symPoly([[c, c], a, b]);
-      return symSvg(s, s, symPath(tri([0, 0], [s, 0]) + tri([s, s], [0, s]), P.furn, P.fline, W(0.18)) + symPath(tri([s, 0], [s, s]) + tri([0, s], [0, 0]), P.fshade, P.fline, W(0.18)) + symPath(symCirc(c, c, 5), P.fline));
-    } },
   { id: 'guarda-sol-r', name: 'Guarda-sol redondo', gen: (P, W) => {
       const c = 140, r = 135, n = 8; let a1 = '', a2 = '';
       for (let i = 0; i < n; i++) { const t0 = i * 2 * Math.PI / n, t1 = (i + 1) * 2 * Math.PI / n, p = symPoly([[c, c], [c + Math.cos(t0) * r, c + Math.sin(t0) * r], [c + Math.cos(t1) * r, c + Math.sin(t1) * r]]); if (i % 2) a2 += p; else a1 += p; }
       return symSvg(280, 280, symPath(a1, P.furn, P.fline, W(0.18)) + symPath(a2, P.fshade, P.fline, W(0.18)) + symPath(symCirc(c, c, 5), P.fline));
     } },
-  { id: 'espreguicadeira', name: 'Espreguiçadeira', gen: (P, W) => { const l = symLounger(0, 0);
-      return symSvg(70, 195, symPath(l.frame, P.furn, P.fline, W(0.25)) + symPath(l.back + l.seat, P.furn, P.fline, W(0.13))); } },
-  { id: 'espreguicadeira-dupla', name: 'Par de espreguiçadeiras', gen: (P, W) => { const a = symLounger(0, 0), b = symLounger(120, 0);
-      return symSvg(190, 195, symPath(a.frame + b.frame, P.furn, P.fline, W(0.25)) + symPath(a.back + a.seat + b.back + b.seat, P.furn, P.fline, W(0.13)) + symPath(symRect(77, 10, 36, 36), P.fshade, P.fline, W(0.18))); } },
-  { id: 'espreguicadeira-sol', name: 'Espreguiçadeiras com guarda-sol', gen: (P, W) => { const a = symLounger(0, 40), b = symLounger(170, 40), c = 120, r = 75; let u1 = '', u2 = '';
+  { id: 'espreguicadeira-dupla', name: 'Par de espreguiçadeiras', gen: (P, W) => { const a = symLounger(0, 0), b = symLounger(110, 0);
+      return symSvg(170, 200, symPath(a.frame + b.frame, P.furn, P.fline, W(0.09)) + symPath(a.back + b.back, '', P.fline, W(0.09)) + symPath(symRect(70, 10, 30, 30), P.fshade, P.fline, W(0.09))); } },
+  { id: 'espreguicadeira-sol', name: 'Espreguiçadeiras com guarda-sol', gen: (P, W) => { const a = symLounger(0, 35), b = symLounger(170, 35), c = 115, r = 75; let u1 = '', u2 = '';
       for (let i = 0; i < 8; i++) { const t0 = i * Math.PI / 4, t1 = (i + 1) * Math.PI / 4, p = symPoly([[c, c], [c + Math.cos(t0) * r, c + Math.sin(t0) * r], [c + Math.cos(t1) * r, c + Math.sin(t1) * r]]); if (i % 2) u2 += p; else u1 += p; }
-      return symSvg(240, 235, symPath(a.frame + b.frame, P.furn, P.fline, W(0.25)) + symPath(a.back + a.seat + b.back + b.seat, P.furn, P.fline, W(0.13)) + symPath(u1, P.furn, P.fline, W(0.18)) + symPath(u2, P.fshade, P.fline, W(0.18))); } },
+      return symSvg(230, 235, symPath(a.frame + b.frame, P.furn, P.fline, W(0.09)) + symPath(a.back + b.back, '', P.fline, W(0.09)) + symPath(u1, P.furn, P.fline, W(0.18)) + symPath(u2, P.fshade, P.fline, W(0.18))); } },
   { id: 'mesa-r-2', name: 'Mesa redonda · 2 lugares', gen: (P, W) => symTable(P, W, 170, 70, symCirc(85, 35, 35), [[22, 35, 0], [148, 35, Math.PI]]) },
   { id: 'mesa-r-4', name: 'Mesa redonda · 4 lugares', gen: (P, W) => symTable(P, W, 190, 190, symCirc(95, 95, 45), [[22, 95, 0], [168, 95, Math.PI], [95, 22, Math.PI / 2], [95, 168, -Math.PI / 2]]) },
   { id: 'mesa-q-2', name: 'Mesa quadrada · 2 lugares', gen: (P, W) => symTable(P, W, 170, 70, symRect(50, 0, 70, 70), [[22, 35, 0], [148, 35, Math.PI]]) },
   { id: 'mesa-q-4', name: 'Mesa quadrada · 4 lugares', gen: (P, W) => symTable(P, W, 180, 180, symRect(50, 50, 80, 80), [[22, 90, 0], [158, 90, Math.PI], [90, 22, Math.PI / 2], [90, 158, -Math.PI / 2]]) },
   { id: 'mesa-ret-6', name: 'Mesa retangular · 6 lugares', gen: (P, W) => symTable(P, W, 236, 190, symRect(48, 50, 140, 90), [[23, 95, 0], [213, 95, Math.PI], [78, 22, Math.PI / 2], [158, 22, Math.PI / 2], [78, 168, -Math.PI / 2], [158, 168, -Math.PI / 2]]) }
 ];
-const SYM_GROUPS = [['veg-p', 'Vegetação em planta', SYM_VP], ['veg-c', 'Vegetação em corte / elevação', SYM_VC], ['mob', 'Mobiliário de lazer em planta', SYM_MOB]];
+/* Biblioteca KV (V106): símbolos copiados do DXF da KV (ArchiCAD), geometria, cores e espessuras originais (traço em mm no papel). */
+const SYM_KV = [
+  { id: "kv-copa-cinza", name: "Copa cinza recortada", dim: 6.16, fixed: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"611.5\" height=\"616.2\" viewBox=\"0 0 611.5 616.2\"><path d=\"M514.4 536.6L529.1 482.1L576.3 454.3L574.9 421.3L545.8 415.5L496.5 424.4L509.9 392.2L505 349.1L538.2 347.8L578.9 356.7L610.8 334L611.5 320.7L589.1 288.2L601.9 263.3L602.6 234.4L579.6 246.2L529.7 233.7L502.8 217.7L469.2 203.5L510.3 176.3L498.1 142.2L498.3 119.4L473.7 112.4L454.2 87.4L453.2 50.5L429.5 32.5L418.3 64.1L411 73.2L382 96.1L327.1 101.6L338.9 81.9L383.8 41.7L382.7 7.8L355.6 24.9L332.3 60.7L313.2 70.4L282.4 57.8L289.6 10.4L250 0L248.3 60.5L230 59.1L195.6 55.9L184.2 100.7L177.8 137.1L148.7 131.3L141.9 104.3L111.4 97.6L105 124.4L90.5 161.7L56.3 145.2L29.1 149.3L72.2 179.5L80.5 207.4L80 233.9L70.8 249.4L34.7 249L7 295.6L13.2 301.2L23.5 351.3L4.4 361L0 405.5L51.1 407.9L30 433.6L38.3 461.5L56.6 453.3L82.2 436L106.2 450.3L122.6 477.3L100.2 521.3L100.4 556.5L131 533.9L152.6 500.9L181.1 514L165.4 546.8L161 576.7L187 584.5L211.8 587.8L233.3 616.2L223.4 590.8L235.4 567.4L274 554L304.9 595.3L336.5 606.5L365.1 615.8L347.9 580.8L326.7 549L377.7 537.3L391.7 507.3L420.4 516.8L430.1 545.5L468.4 535.8L514.4 536.6Z\" fill=\"#b1b1b1\"/><path d=\"M514.4 536.6L468.4 535.8L430.1 545.5L420.4 516.8L391.7 507.3L377.7 537.3L326.7 549L347.9 580.8L365.1 615.8L336.5 606.5L304.9 595.3L274 554L235.4 567.4L223.4 590.8L233.3 616.2L211.8 587.8L187 584.5L161 576.7L165.4 546.8L181.1 514L152.6 500.9L131 533.9L100.4 556.5L100.2 521.3L122.6 477.3L106.2 450.3L82.2 436L56.6 453.3L38.3 461.5L30 433.6L51.1 407.9L0 405.5L4.4 361L23.5 351.3L13.2 301.2L7 295.6L34.7 249L70.8 249.4L80 233.9L80.5 207.4L72.2 179.5L29.1 149.3L56.3 145.2L90.5 161.7L105 124.4L111.4 97.6L141.9 104.3L148.7 131.3L177.8 137.1L184.2 100.7L195.6 55.9L230 59.1L248.3 60.5L250 0L289.6 10.4L282.4 57.8L313.2 70.4L332.3 60.7L355.6 24.9L382.7 7.8L383.8 41.7L338.9 81.9L327.1 101.6L382 96.1L411 73.2L418.3 64.1L429.5 32.5M453.2 50.5L454.2 87.4L473.7 112.4L498.3 119.4L498.1 142.2L510.3 176.3L469.2 203.5L502.8 217.7L529.7 233.7L579.6 246.2L602.6 234.4L601.9 263.3L589.1 288.2L611.5 320.7L610.8 334L578.9 356.7L538.2 347.8L505 349.1L509.9 392.2L496.5 424.4L545.8 415.5L574.9 421.3L576.3 454.3L529.1 482.1L514.4 536.6\" fill=\"none\" stroke=\"#adadad\" stroke-width=\"0.05\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>" },
+  { id: "kv-copa-pontilhada", name: "Copa em contorno pontilhada", dim: 6.26, fixed: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"607.3\" height=\"626.1\" viewBox=\"0 0 607.3 626.1\"><path d=\"M461.7 188.6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM527.8 384.1a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM227.5 117.2a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM293.6 312.7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM355.4 495.6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM59.4 241.3a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM121.2 424.2a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM340.9 76.7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM306.7 247.3a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM293.6 312.7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM273.1 414.8a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM238.9 585.4a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM450 353a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM344 164.9a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM294.4 204.5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM115.9 347.4a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM476.7 479.9a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM344 164.9a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM316.2 180.1a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM184.7 252a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM34.2 334.2a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z\" fill=\"#5f7f3f\"/><path d=\"M554.9 490.1L509.8 498.9L474.3 516.3L458.9 490.2L428.8 486.9L421.3 519.1L373.8 541.1L401.2 567.8L425.2 598.5L395.3 595.3L362 590.9L323.3 556.9L288.3 577.9L281.4 603.3L296.3 626.1L269.4 602.7L244.4 604.6L217.4 602.4L215.6 572.2L224.1 536.9L193.5 530L179.2 566.8L153.9 595.2L146.5 560.8L159.3 513.1L137.6 490.1L111.2 481L89.7 503.2L73.5 515.1L59.7 489.5L75 460L24.5 468.2L19.6 423.7L36.3 410.3L15.9 363.4L8.6 359.2L26.1 307.9L61.5 300.8L67.3 283.7L62.3 257.7L48.5 232.1L0 211.6L25.8 201.8L62.7 210.9L69.2 171.5L69.9 143.9L101.1 144.1L113.4 169.2L143 168.9L141.7 131.9L143.6 85.7L177.9 81.8L196.1 79.3L185.3 19.8L226.2 21.8L228.9 69.7L261.6 75.6L278.4 62.2L293.7 22.3L316.8 0L324.8 32.9L289.2 81.5L281.7 103.3L334.3 86.5L357.9 58.1L363.2 47.7L367.6 14.5M394.5 27.2L403.1 63.1L427.4 83.5L452.9 85.3L457.4 107.6L476.4 138.4L441.9 173.5L477.7 180.6L507.2 190.6L558.7 192.6L578.7 176.3L584.1 204.7L576.6 231.7L605.3 258.8L607.3 272L580.8 300.8L539.2 300.5L506.9 308.6L520.7 349.8L514.2 384.1L560.6 365.1L590.2 364.8L598.5 396.9L558 433.7L554.9 490.1\" fill=\"none\" stroke=\"#848484\" stroke-width=\"0.13\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>" },
+  { id: "kv-copa-folhas", name: "Copa em folhas", dim: 9.97, fixed: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"996.2\" height=\"997.3\" viewBox=\"0 0 996.2 997.3\"><path d=\"M0 498.7L13.1 385C102.2 399 184.3 441.8 246.7 506.9L277.3 507.9C246.8 540 213.4 569.2 177.6 595.2C171.6 662.4 127.7 720.3 64.7 744.3L33 677.2L19.8 637.9L13.1 612.5L0 498.7ZM730.4 453.8L772.6 429C777.7 404.9 784.5 381.1 792.8 357.9C787.9 329.7 787.5 300.8 791.6 272.4C763.6 228.3 764.4 171.8 793.5 128.5L847.3 142L889.8 189.2L974.7 349.6L996.2 462.5L995.1 547.4L981.9 622.2C911.7 624.9 846.9 584.6 818.2 520.5C785 504 755.2 481.4 730.4 453.8ZM607.8 335C530.5 241.1 491.6 121.4 498.7 0L592.3 8.9L673.8 31.7L755.5 71.2C739.4 147.4 696 215.1 633.5 261.5L607.8 335ZM695.4 957.1C655.3 864.5 638.6 763.4 646.9 662.8L684.4 689.7C728.8 684.1 773.8 686.8 817.1 697.6C848.7 671.9 891 663.5 930 675.2L930.5 748.3L895.3 801.2L842.8 859.8L797.7 897.9L695.4 957.1ZM412.2 986.3C417.4 929.5 440.6 875.8 478.5 833.1C475.2 805 470.9 777 465.6 749.1C485.8 785.7 502.8 823.9 516.7 863.3C551.5 882.1 576.4 915.1 584.8 953.7L550.4 994.8L486.1 997.3L412.2 986.3ZM382.6 367.7L468.3 433.6L503.1 477L567.4 431.7L596.2 366.1L578.4 464.9L520.5 507.4L627.2 493.9L730.4 453.8L619 517.9L528.2 551.7L542 584.4L595.8 631.6L507 584.9L493.4 544.9L457.3 596.2L454.8 698.3L437.9 611.7L460.9 529.5L420.6 542.2L329.6 509.6L394.5 511.8L451 503.1L455.3 468.3L382.6 367.7ZM56.7 267.7L140.9 151.3L213.9 89.3L280.3 50.4L333.2 28.3L415.9 33.4C421.9 88.2 406.9 143.4 373.7 187.6C374.9 236 366.6 284.1 349.2 329.3L236.8 322.9C187.5 346 131.4 349.6 79.5 333.1L56.7 267.7ZM124.4 747.3C161.1 727.7 205.1 727.5 241.9 746.8C268 740.7 295 739.6 321.4 743.4L340.8 722.7C353.3 802.7 336.3 884.6 292.9 953L241.5 926L185.9 887.2L164.7 869.1L126.7 817.7L124.4 747.3Z\" fill=\"#b1b1b1\"/><path d=\"M364.7 695.1L437.9 611.7M0 498.7L394.5 511.8M493.4 544.9L457.3 596.2M468.3 433.6L382.6 367.7M468.3 433.6L503.1 477M420.6 542.2L460.9 529.5M578.4 464.9L520.5 507.4L627.2 493.9M619 517.9L528.2 551.7M507 584.9L600.7 634.2M507 584.9L493.4 544.9M437.9 611.7L460.9 529.5M528.2 551.7L542 584.4M503.1 477L567.4 431.7M730.4 453.8L619 517.9M627.2 493.9L730.4 453.8M578.4 464.9L597.2 360.8M455.3 468.3L382.6 367.7M451 503.1L455.3 468.3M394.5 511.8L451 503.1M329.6 509.6L420.6 542.2M437.9 611.7L454.8 698.3M457.3 596.2L454.8 698.3M595.8 631.6L542 584.4M567.4 431.7L596.2 366.1M236.8 322.9C187.5 346 131.4 349.6 79.5 333.1M349.2 329.3C248.2 332.6 147.8 311.5 56.7 267.7M262.6 255.5C212.5 253.7 163.2 243.3 116.7 224.7M317.8 288.3C250 255.5 189.7 208.8 140.9 151.3M382.6 367.7C308 287.3 250.6 192.6 213.9 89.3M280.3 50.4C297.7 105.7 295.2 165.3 273.4 219M333.2 28.3C381.1 121.8 387 231.3 349.2 329.3M415.9 33.4C421.9 88.2 406.9 143.4 373.7 187.6M607.8 335C530.5 241.1 491.6 121.4 498.7 0M592.3 8.9C589.3 77.6 567.8 144.2 530.1 201.8M644.6 221.9C612.1 166.5 598.5 101.9 605.9 38.1M673.8 31.7C667.9 145.1 642 256.5 597.2 360.8M755.5 71.2C739.4 147.4 696 215.1 633.5 261.5M791.6 272.4C763.6 228.3 764.4 171.8 793.5 128.5M792.8 357.9C779.6 281.5 799.4 203 847.3 142M772.6 429C791.5 340.7 831.7 258.3 889.8 189.2M859.8 387.3C883 353.1 910.1 321.9 940.7 294.3M730.4 453.8C805.8 406.4 888.2 371.2 974.7 349.6M996.2 462.5C930.2 461.1 865.6 443.2 808.4 410.4M976.6 506C938.6 506.5 904.6 482.4 892.5 446.3M995.1 547.4C896.7 563.1 797.1 527.9 730.4 453.8M981.9 622.2C911.7 624.9 846.9 584.6 818.2 520.5M817.1 697.6C848.7 671.9 891 663.5 930 675.2M684.4 689.7C770.8 678.7 858.3 699.5 930.5 748.3M751.6 748.6C805 742.8 858.2 762.3 895.3 801.2M600.7 634.2C698 689.3 781 766.6 842.8 859.8M797.7 897.9C746.6 851.7 717.5 786 717.8 717.1M649 784.2C680.5 821 708.7 860.5 733.2 902.2M695.4 957.1C655.3 864.5 638.6 763.4 646.9 662.8M516.7 863.3C551.5 882.1 576.4 915.1 584.8 953.7M465.6 749.1C507.7 825.6 536.3 908.7 550.4 994.8M454.8 698.3C477.9 796.2 488.5 896.7 486.1 997.3M412.2 986.3C417.4 929.5 440.6 875.8 478.5 833.1M280.6 782.7C292.3 834 277.6 887.7 241.5 926M228.5 825.6C216.7 847.7 202.4 868.3 185.9 887.2M364.7 695.1C308.1 763.7 240.5 822.5 164.7 869.1M126.7 817.7C174.4 760.8 248 732.8 321.4 743.4M124.4 747.3C161.1 727.7 205.1 727.5 241.9 746.8M13.1 385C102.2 399 184.3 441.8 246.7 506.9M177.6 595.2C171.6 662.4 127.7 720.3 64.7 744.3M277.3 507.9C208.3 580.4 125.1 638 33 677.2M109.4 561.2C103.5 605.8 64.9 638.9 19.8 637.9M160.2 504C125.7 556.6 73.5 595 13.1 612.5M34.8 454.1C68.9 458 99.9 475.6 120.9 502.7M340.8 722.7C353.3 802.7 336.3 884.6 292.9 953\" fill=\"none\" stroke=\"#666666\" stroke-width=\"0.13\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>" },
+  { id: "kv-copa-verde-sombra", name: "Copa verde com sombra", dim: 15.66, fixed: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1461.9\" height=\"1566.1\" viewBox=\"0 0 1461.9 1566.1\"><path d=\"M546.5 1534.3L589 1542.2L608.3 1522.3L621.9 1518.4L643.1 1520.3L639.2 1538.2L660.5 1532.3L656.6 1510.4L654.7 1488.5L670.1 1502.5L675.9 1520.3L695.2 1512.4L720.3 1524.3L733.9 1532.3L725.6 1542.8L752.6 1537.5L749.3 1526.3L757 1516.4L780.8 1530.6L789.9 1546.2L803.4 1550.2L820.8 1538.2L816.9 1530.3L849.7 1494.5L867.1 1484.6L896.9 1486.4L894.2 1496.5L896.1 1506.4L913.5 1494.5L903.8 1464.7L892.2 1448.8L911.5 1442.8L923.1 1450.8L915.4 1462.7L936 1465.1L956 1468.7L961.8 1428.9L987.1 1431.5L1003.3 1419.3L994.2 1391.4L982.9 1379.9L991.4 1368.3L1005.4 1371.2L1022.3 1388.6L1056.1 1391.4L1072.9 1379.9L1106.7 1290.2L1216.3 1168.6L1255.7 1052.8L1251.9 963.9L1238.8 830L1264.1 757.6L1278.2 757.6L1283.8 740.3L1266.9 725.8L1227.6 647.7L1185.4 569.5L1157.3 569.5L1146.2 557.1L1159.5 552.5L1168.5 540.6L1148.8 508.8L1072.9 462.5L1022.3 419L997 346.7L928.9 292L894.2 284L865.2 305.9L832.4 270.1L739.7 246.3L668.7 245.4L544.6 278.1L521.4 284L465.4 284L421 294L363.1 319.8L307.1 345.6L263.4 355.7L197 431.1L152.6 496.7L146.8 518.6L141 510.6L129.4 512.6L131.3 530.5L113.9 550.4L110.1 598.1L90.8 621.9L88.8 675.6L88.8 713.4L63.7 747.1L50.2 763L61.8 775L65.7 761.1L81.1 755.1L85 786.9L48.3 828.6L11.6 856.5L0 892.2L11.6 910.1L36.7 916.1L44.4 926L21.2 941.9L36.7 961.8L25.1 969.8L9.7 959.8L19.3 987.7L48.3 999.6L38.8 1032.9L23.1 1041L26.2 1058.8L41.9 1060.4L46.7 1073.4L32.5 1083.1L38.8 1105.7L48.2 1097.6L63.9 1105.7L65.5 1123.5L51.4 1131.6L62.4 1152.6L73.4 1149.4L70.2 1175.2L56.1 1173.6L35.7 1183.3L35.7 1206L46.7 1212.4L54.3 1197.2L51.1 1190.7L59.2 1186.6L73.4 1197.9L87.5 1193L93.8 1206L85.9 1218.9L103.2 1239.9L93.8 1248L78.1 1264.2L92.2 1293.3L106 1283.4L106.4 1264.2L126.8 1260.9L128.4 1285.2L145.6 1291.7L175.7 1285.8L189.3 1289.8L210.5 1295.7L216.3 1317.6L197 1323.6L168 1311.6L156.4 1325.6L168 1339.5L171.9 1329.5L189.3 1331.5L191.2 1345.4L189.3 1365.3L208.6 1369.3L206.6 1355.4L216.3 1343.4L256.9 1347.4L258.8 1363.3L243.3 1375.2L243.3 1395.1L268.4 1381.2L297.4 1377.2L312.9 1385.2L303.2 1397.1L285.8 1397.1L297.4 1413L320.6 1411L339.9 1401.1L334.1 1417L336 1432.9L359.2 1434.9L355.3 1419L380.5 1417L392 1434.9L394 1454.8L376.6 1458.7L365 1454.8L355.3 1466.7L378.5 1488.5L419.1 1482.6L434.5 1510.4L457.7 1496.5L484.7 1506.4L529.2 1504.4L552.3 1506.4L552.3 1516.4L536.9 1518.4L546.5 1534.3Z\" fill=\"#272727\"/><path d=\"M997 346.7L1022.3 419L1072.9 462.5L1148.8 508.8L1168.5 540.6L1159.5 552.5M1157.3 569.5L1185.4 569.5L1227.6 647.7L1266.9 725.8L1283.8 740.3L1278.2 757.6L1264.1 757.6L1238.8 830L1251.9 963.9L1255.7 1052.8L1216.3 1168.6L1106.7 1290.2L1072.9 1379.9L1056.1 1391.4L1022.3 1388.6L1005.4 1371.2L991.4 1368.3L982.9 1379.9L994.2 1391.4L1003.3 1419.3L987.1 1431.5L961.8 1428.9L956 1468.7L936 1465.1L915.4 1462.7L923.1 1450.8L911.5 1442.8L892.2 1448.8L903.8 1464.7L913.5 1494.5L896.1 1506.4L894.2 1496.5L896.9 1486.4L867.1 1484.6L849.7 1494.5L816.9 1530.3L820.8 1538.2L803.4 1550.2L789.9 1546.2L780.8 1530.6L757 1516.4L749.3 1526.3L752.6 1537.5L725.6 1542.8L733.9 1532.3L720.3 1524.3L695.2 1512.4L675.9 1520.3L670.1 1502.5L654.7 1488.5L656.6 1510.4L660.5 1532.3L639.2 1538.2L643.1 1520.3L621.9 1518.4L618 1502.5L587.1 1506.4L575.5 1494.5L579.4 1474.6L594.8 1466.7L610.3 1470.7M679.8 1540.2L668.2 1566.1L693.3 1558.1L693.3 1540.2L679.8 1540.2M608.3 1522.3L589 1542.2L546.5 1534.3L536.9 1518.4L552.3 1516.4L552.3 1506.4L529.2 1504.4L484.7 1506.4L457.7 1496.5L434.5 1510.4L419.1 1482.6L378.5 1488.5L355.3 1466.7L365 1454.8L376.6 1458.7L394 1454.8L392 1434.9L380.5 1417L355.3 1419L359.2 1434.9L336 1432.9L334.1 1417L339.9 1401.1L357.3 1393.1L370.8 1385.2L363.1 1379.2M324.4 1450.8L307.1 1450.8L308.4 1468.3L331.1 1480.8L336 1462.7L324.4 1450.8M320.6 1411L297.4 1413L285.8 1397.1L303.2 1397.1L312.9 1385.2L297.4 1377.2L268.4 1381.2L243.3 1395.1L243.3 1375.2L258.8 1363.3L256.9 1347.4L245.3 1329.5L210.5 1295.7L189.3 1289.8L175.7 1285.8L181.5 1271.9L169.9 1254L197 1258L200.8 1271.9L210.5 1262L204.7 1246.1L185.4 1242.1L181.5 1228.2L164.2 1234.1L169.9 1220.2L179.6 1214.2L162.2 1206.3L142.9 1218.2L127.5 1210.3L137.1 1200.3L156.4 1184.4L146.8 1162.6M216.3 1317.6L197 1323.6L168 1311.6L156.4 1325.6L168 1339.5L171.9 1329.5L189.3 1331.5L191.2 1345.4L189.3 1365.3L208.6 1369.3L206.6 1355.4L216.3 1343.4M249.1 1279.8L264.6 1293.8L258.8 1260L249.1 1279.8M106.2 1122.8L75.3 1093L79.2 1075.1L67.6 1039.3L65.7 1023.4L79.2 1019.5L86.9 1029.4L88.8 1009.5L75.3 995.6L48.3 999.6L19.3 987.7L9.7 959.8L25.1 969.8L36.7 961.8L21.2 941.9L44.4 926L69.5 938M36.7 916.1L11.6 910.1L0 892.2L11.6 856.5L48.3 828.6L85 786.9L81.1 755.1L65.7 761.1L61.8 775L50.2 763L63.7 747.1L88.8 713.4L88.8 675.6L90.8 621.9L110.1 598.1L113.9 550.4L131.3 530.5L129.4 512.6L141 510.6L146.8 518.6L152.6 496.7L197 431.1L263.4 355.7L307.1 345.6L363.1 319.8M421 294L465.4 284L521.4 284M363.1 319.8L421 294M521.4 284L544.6 278.1L668.7 245.4L739.7 246.3L832.4 270.1L865.2 305.9L894.2 284L928.9 292L997 346.7M38.8 1032.9L23.1 1041L26.2 1058.8L41.9 1060.4L37.2 1049.1L41.9 1039.4L38.8 1032.9M294.9 1270.6L290.2 1290L299.6 1314.3L302.8 1298.1L318.5 1301.4L326.3 1330.5L353 1332.1L349.9 1309.5L337.3 1309.5L331 1307.8L324.7 1288.4L309 1278.7L294.9 1270.6M46.7 1073.4L32.5 1083.1L38.8 1105.7L48.2 1097.6L63.9 1105.7L65.5 1123.5L51.4 1131.6L62.4 1152.6L73.4 1149.4L78.1 1133.2L89.1 1118.6M70.2 1175.2L56.1 1173.6L35.7 1183.3L35.7 1206L46.7 1212.4L54.3 1197.2L51.1 1190.7L59.2 1186.6L73.4 1197.9L87.5 1193L93.8 1206L85.9 1218.9L103.2 1239.9L93.8 1248L78.1 1264.2L92.2 1293.3L106 1283.4L106.4 1264.2L126.8 1260.9L128.4 1285.2L145.6 1291.7M1159.5 552.5L1146.2 557.1L1157.3 569.5\" fill=\"none\" stroke=\"#d6d6d6\" stroke-width=\"0.05\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M724.6 1288.9L767.1 1296.8L786.4 1277L800 1273L821.2 1275L817.3 1292.9L838.6 1286.9L834.7 1265L832.8 1243.2L848.2 1257.1L854 1275L873.3 1267L898.4 1279L912 1286.9L903.7 1297.4L930.7 1292.1L927.4 1280.9L935.1 1271L958.9 1285.2L968 1300.8L981.5 1304.8L998.9 1292.9L995 1284.9L1027.8 1249.1L1045.2 1239.2L1075 1241L1072.3 1251.1L1074.2 1261.1L1091.6 1249.1L1081.9 1219.3L1070.3 1203.4L1089.6 1197.5L1101.2 1205.4L1093.5 1217.3L1114.1 1219.7L1134.1 1223.3L1139.8 1183.5L1165.2 1186.1L1181.4 1173.9L1172.3 1146.1L1161 1134.5L1169.5 1122.9L1183.5 1125.8L1200.4 1143.2L1234.1 1146.1L1251 1134.5L1284.8 1044.8L1394.4 923.2L1433.8 807.5L1430 718.5L1416.9 584.6L1442.2 512.3L1456.3 512.3L1461.9 494.9L1445 480.4L1405.7 402.3L1363.5 324.2L1335.4 324.2L1324.3 311.7L1337.6 307.1L1346.6 295.2L1326.9 263.4L1251 217.1L1200.4 173.7L1175.1 101.3L1107 46.6L1072.3 38.7L1043.3 60.5L1010.5 24.7L917.8 0.9L846.8 0L722.7 32.7L699.5 38.7L643.5 38.7L599.1 48.6L541.2 74.4L485.2 100.3L441.5 110.3L375.1 185.7L330.7 251.3L324.9 273.2L319.1 265.2L307.5 267.2L309.4 285.1L292 305L288.2 352.7L268.9 376.6L266.9 430.2L266.9 468L241.8 501.8L228.3 517.7L239.9 529.6L243.8 515.7L259.2 509.7L263.1 541.5L226.4 583.3L189.7 611.1L178.1 646.9L189.7 664.8L214.8 670.7L222.5 680.7L199.3 696.6L214.8 716.4L203.2 724.4L187.8 714.5L197.4 742.3L226.4 754.2L216.9 787.6L201.2 795.7L204.3 813.4L220 815.1L224.8 828L210.6 837.7L216.9 860.3L226.3 852.3L242 860.3L243.6 878.1L229.5 886.2L240.5 907.2L251.5 904L248.3 929.9L234.2 928.3L213.8 938L213.8 960.6L224.8 967.1L232.4 951.8L229.2 945.4L237.3 941.2L251.5 952.5L265.6 947.7L271.9 960.6L264 973.5L281.3 994.5L271.9 1002.6L256.2 1018.8L270.3 1047.9L284.1 1038L284.5 1018.8L304.9 1015.6L306.5 1039.8L323.7 1046.3L353.8 1040.4L367.4 1044.4L388.6 1050.4L394.4 1072.2L375.1 1078.2L346.1 1066.3L334.5 1080.2L346.1 1094.1L350 1084.2L367.4 1086.2L369.3 1100.1L367.4 1119.9L386.7 1123.9L384.7 1110L394.4 1098.1L435 1102.1L436.9 1118L421.4 1129.9L421.4 1149.8L446.5 1135.8L475.5 1131.9L491 1139.8L481.3 1151.7L463.9 1151.7L475.5 1167.6L498.7 1165.7L518 1155.7L512.2 1171.6L514.1 1187.5L537.3 1189.5L533.4 1173.6L558.5 1171.6L570.1 1189.5L572.1 1209.4L554.7 1213.4L543.1 1209.4L533.4 1221.3L556.6 1243.2L597.2 1237.2L612.6 1265L635.8 1251.1L662.8 1261.1L707.3 1259.1L730.4 1261.1L730.4 1271L715 1273L724.6 1288.9Z\" fill=\"#8ea578\"/><path d=\"M1175.1 101.3L1200.4 173.7L1251 217.1L1326.9 263.4L1346.6 295.2L1337.6 307.1M1335.4 324.2L1363.5 324.2L1405.7 402.3L1445 480.4L1461.9 494.9L1456.3 512.3L1442.2 512.3L1416.9 584.6L1430 718.5L1433.8 807.5L1394.4 923.2L1284.8 1044.8L1251 1134.5L1234.1 1146.1L1200.4 1143.2L1183.5 1125.8L1169.5 1122.9L1161 1134.5L1172.3 1146.1L1181.4 1173.9L1165.2 1186.1L1139.8 1183.5L1134.1 1223.3L1114.1 1219.7L1093.5 1217.3L1101.2 1205.4L1089.6 1197.5L1070.3 1203.4L1081.9 1219.3L1091.6 1249.1L1074.2 1261.1L1072.3 1251.1L1075 1241L1045.2 1239.2L1027.8 1249.1L995 1284.9L998.9 1292.9L981.5 1304.8L968 1300.8L958.9 1285.2L935.1 1271L927.4 1280.9L930.7 1292.1L903.7 1297.4L912 1286.9L898.4 1279L873.3 1267L854 1275L848.2 1257.1L832.8 1243.2L834.7 1265L838.6 1286.9L817.3 1292.9L821.2 1275L800 1273L796.1 1257.1L765.2 1261.1L753.6 1249.1L757.5 1229.3L772.9 1221.3L788.4 1225.3M857.9 1294.9L846.3 1320.7L871.4 1312.7L871.4 1294.9L857.9 1294.9M786.4 1277L767.1 1296.8L724.6 1288.9L715 1273L730.4 1271L730.4 1261.1L707.3 1259.1L662.8 1261.1L635.8 1251.1L612.6 1265L597.2 1237.2L556.6 1243.2L533.4 1221.3L543.1 1209.4L554.7 1213.4L572.1 1209.4L570.1 1189.5L558.5 1171.6L533.4 1173.6L537.3 1189.5L514.1 1187.5L512.2 1171.6L518 1155.7L535.4 1147.8L548.9 1139.8L541.2 1133.9M502.5 1205.4L485.2 1205.4L486.5 1222.9L509.2 1235.4L514.1 1217.3L502.5 1205.4M498.7 1165.7L475.5 1167.6L463.9 1151.7L481.3 1151.7L491 1139.8L475.5 1131.9L446.5 1135.8L421.4 1149.8L421.4 1129.9L436.9 1118L435 1102.1L423.4 1084.2L388.6 1050.4L367.4 1044.4L353.8 1040.4L359.6 1026.5L348 1008.6L375.1 1012.6L378.9 1026.5L388.6 1016.6L382.8 1000.7L363.5 996.7L359.6 982.8L342.3 988.8L348 974.8L357.7 968.9L340.3 960.9L321 972.9L305.6 964.9L315.2 955L334.5 939.1L324.9 917.2M394.4 1072.2L375.1 1078.2L346.1 1066.3L334.5 1080.2L346.1 1094.1L350 1084.2L367.4 1086.2L369.3 1100.1L367.4 1119.9L386.7 1123.9L384.7 1110L394.4 1098.1M427.2 1034.5L442.7 1048.4L436.9 1014.6L427.2 1034.5M284.3 877.4L253.4 847.6L257.3 829.7L245.7 794L243.8 778.1L257.3 774.1L265 784L266.9 764.1L253.4 750.2L226.4 754.2L197.4 742.3L187.8 714.5L203.2 724.4L214.8 716.4L199.3 696.6L222.5 680.7L247.6 692.6M214.8 670.7L189.7 664.8L178.1 646.9L189.7 611.1L226.4 583.3L263.1 541.5L259.2 509.7L243.8 515.7L239.9 529.6L228.3 517.7L241.8 501.8L266.9 468L266.9 430.2L268.9 376.6L288.2 352.7L292 305L309.4 285.1L307.5 267.2L319.1 265.2L324.9 273.2L330.7 251.3L375.1 185.7L441.5 110.3L485.2 100.3L541.2 74.4M599.1 48.6L643.5 38.7L699.5 38.7M541.2 74.4L599.1 48.6M699.5 38.7L722.7 32.7L846.8 0L917.8 0.9L1010.5 24.7L1043.3 60.5L1072.3 38.7L1107 46.6L1175.1 101.3M216.9 787.6L201.2 795.7L204.3 813.4L220 815.1L215.3 803.7L220 794L216.9 787.6M473 1025.3L468.3 1044.7L477.7 1068.9L480.8 1052.8L496.6 1056L504.4 1085.1L531.1 1086.7L528 1064.1L515.4 1064.1L509.1 1062.5L502.8 1043.1L487.1 1033.4L473 1025.3M224.8 828L210.6 837.7L216.9 860.3L226.3 852.3L242 860.3L243.6 878.1L229.5 886.2L240.5 907.2L251.5 904L256.2 887.8L267.2 873.3M248.3 929.9L234.2 928.3L213.8 938L213.8 960.6L224.8 967.1L232.4 951.8L229.2 945.4L237.3 941.2L251.5 952.5L265.6 947.7L271.9 960.6L264 973.5L281.3 994.5L271.9 1002.6L256.2 1018.8L270.3 1047.9L284.1 1038L284.5 1018.8L304.9 1015.6L306.5 1039.8L323.7 1046.3M1337.6 307.1L1324.3 311.7L1335.4 324.2\" fill=\"none\" stroke=\"#7ca500\" stroke-width=\"0.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>" },
+  { id: "kv-copa-clara-sombra", name: "Copa verde-clara com sombra", dim: 13.56, fixed: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1265.6\" height=\"1355.8\" viewBox=\"0 0 1265.6 1355.8\"><path d=\"M473.2 1328.2L509.9 1335.1L526.7 1317.9L538.4 1314.5L556.7 1316.2L553.4 1331.7L571.8 1326.5L568.4 1307.6L566.8 1288.7L580.2 1300.7L585.2 1316.2L601.9 1309.3L623.6 1319.6L635.3 1326.5L628.2 1335.6L651.6 1331L648.7 1321.4L655.4 1312.8L676 1325.1L683.8 1338.6L695.5 1342L710.6 1331.7L707.2 1324.8L735.6 1293.8L750.7 1285.2L776.5 1286.8L774.1 1295.6L775.8 1304.2L790.8 1293.8L782.5 1268L772.4 1254.3L789.1 1249.1L799.2 1256L792.5 1266.3L810.4 1268.4L827.6 1271.5L832.6 1237L854.5 1239.3L868.6 1228.7L860.7 1204.6L851 1194.6L858.3 1184.6L870.4 1187.1L885 1202.1L914.3 1204.6L928.9 1194.6L958.1 1116.9L1053 1011.7L1087.1 911.5L1083.8 834.5L1072.5 718.5L1094.4 655.9L1106.6 655.9L1111.4 640.9L1096.8 628.4L1062.7 560.7L1026.2 493.1L1001.9 493.1L992.3 482.3L1003.8 478.3L1011.6 468L994.6 440.4L928.9 400.4L885 362.8L863.1 300.1L804.2 252.8L774.1 245.9L749 264.8L720.6 233.8L640.3 213.2L578.9 212.4L471.5 240.7L451.4 245.9L402.9 245.9L364.5 254.5L314.3 276.9L265.8 299.2L228 308L170.5 373.2L132.1 430L127.1 448.9L122 442.1L112 443.8L113.7 459.3L98.6 476.5L95.3 517.8L78.6 538.4L76.9 584.9L76.9 617.6L55.2 646.8L43.5 660.6L53.5 670.9L56.8 658.9L70.2 653.7L73.6 681.2L41.8 717.4L10 741.5L0 772.4L10 787.9L31.8 793.1L38.5 801.7L18.4 815.5L31.8 832.7L21.7 839.5L8.4 830.9L16.7 855L41.8 865.4L33.6 894.2L20 901.2L22.7 916.6L36.3 918L40.4 929.2L28.2 937.6L33.6 957.2L41.8 950.2L55.4 957.2L56.7 972.6L44.5 979.6L54 997.8L63.5 995L60.8 1017.4L48.6 1016L30.9 1024.4L30.9 1044L40.4 1049.6L47 1036.4L44.2 1030.8L51.3 1027.2L63.5 1037L75.8 1032.8L81.2 1044L74.4 1055.2L89.4 1073.4L81.2 1080.4L67.6 1094.4L79.8 1119.6L91.8 1111.1L92.1 1094.4L109.8 1091.6L111.1 1112.6L126.1 1118.2L152.1 1113.2L163.8 1116.6L182.2 1121.8L187.3 1140.7L170.5 1145.8L145.5 1135.5L135.4 1147.6L145.5 1159.6L148.8 1151L163.8 1152.7L165.5 1164.8L163.8 1182L180.6 1185.4L178.9 1173.4L187.3 1163.1L222.4 1166.5L224 1180.3L210.7 1190.6L210.7 1207.8L232.4 1195.7L257.5 1192.3L270.8 1199.2L262.5 1209.5L247.4 1209.5L257.5 1223.3L277.5 1221.6L294.3 1213L289.2 1226.7L290.9 1240.5L311 1242.2L307.6 1228.4L329.4 1226.7L339.4 1242.2L341.1 1259.4L326 1262.9L316 1259.4L307.6 1269.7L327.7 1288.7L362.8 1283.5L376.2 1307.6L396.2 1295.6L419.6 1304.2L458.1 1302.4L478.2 1304.2L478.2 1312.8L464.8 1314.5L473.2 1328.2Z\" fill=\"#272727\"/><path d=\"M863.1 300.1L885 362.8L928.9 400.4L994.6 440.4L1011.6 468L1003.8 478.3M1001.9 493.1L1026.2 493.1L1062.7 560.7L1096.8 628.4L1111.4 640.9L1106.6 655.9L1094.4 655.9L1072.5 718.5L1083.8 834.5L1087.1 911.5L1053 1011.7L958.1 1116.9L928.9 1194.6L914.3 1204.6L885 1202.1L870.4 1187.1L858.3 1184.6L851 1194.6L860.7 1204.6L868.6 1228.7L854.5 1239.3L832.6 1237L827.6 1271.5L810.4 1268.4L792.5 1266.3L799.2 1256L789.1 1249.1L772.4 1254.3L782.5 1268L790.8 1293.8L775.8 1304.2L774.1 1295.6L776.5 1286.8L750.7 1285.2L735.6 1293.8L707.2 1324.8L710.6 1331.7L695.5 1342L683.8 1338.6L676 1325.1L655.4 1312.8L648.7 1321.4L651.6 1331L628.2 1335.6L635.3 1326.5L623.6 1319.6L601.9 1309.3L585.2 1316.2L580.2 1300.7L566.8 1288.7L568.4 1307.6L571.8 1326.5L553.4 1331.7L556.7 1316.2L538.4 1314.5L535 1300.7L508.3 1304.2L498.2 1293.8L501.6 1276.6L514.9 1269.7L528.3 1273.2M588.5 1333.4L578.5 1355.8L600.2 1348.9L600.2 1333.4L588.5 1333.4M526.7 1317.9L509.9 1335.1L473.2 1328.2L464.8 1314.5L478.2 1312.8L478.2 1304.2L458.1 1302.4L419.6 1304.2L396.2 1295.6L376.2 1307.6L362.8 1283.5L327.7 1288.7L307.6 1269.7L316 1259.4L326 1262.9L341.1 1259.4L339.4 1242.2L329.4 1226.7L307.6 1228.4L311 1242.2L290.9 1240.5L289.2 1226.7L294.3 1213L309.3 1206.1L321 1199.2L314.3 1194M280.9 1256L265.8 1256L267 1271.1L286.6 1281.9L290.9 1266.3L280.9 1256M277.5 1221.6L257.5 1223.3L247.4 1209.5L262.5 1209.5L270.8 1199.2L257.5 1192.3L232.4 1195.7L210.7 1207.8L210.7 1190.6L224 1180.3L222.4 1166.5L212.3 1151L182.2 1121.8L163.8 1116.6L152.1 1113.2L157.2 1101.1L147.1 1085.6L170.5 1089.1L173.9 1101.1L182.2 1092.5L177.2 1078.7L160.5 1075.3L157.2 1063.2L142.1 1068.4L147.1 1056.4L155.5 1051.2L140.4 1044.3L123.7 1054.6L110.3 1047.8L118.7 1039.2L135.4 1025.4L127.1 1006.5M187.3 1140.7L170.5 1145.8L145.5 1135.5L135.4 1147.6L145.5 1159.6L148.8 1151L163.8 1152.7L165.5 1164.8L163.8 1182L180.6 1185.4L178.9 1173.4L187.3 1163.1M215.7 1108L229.1 1120L224 1090.8L215.7 1108M92 972L65.2 946.2L68.5 930.7L58.5 899.8L56.8 886L68.5 882.6L75.2 891.2L76.9 874L65.2 861.9L41.8 865.4L16.7 855L8.4 830.9L21.7 839.5L31.8 832.7L18.4 815.5L38.5 801.7L60.2 812M31.8 793.1L10 787.9L0 772.4L10 741.5L41.8 717.4L73.6 681.2L70.2 653.7L56.8 658.9L53.5 670.9L43.5 660.6L55.2 646.8L76.9 617.6L76.9 584.9L78.6 538.4L95.3 517.8L98.6 476.5L113.7 459.3L112 443.8L122 442.1L127.1 448.9L132.1 430L170.5 373.2L228 308L265.8 299.2L314.3 276.9M364.5 254.5L402.9 245.9L451.4 245.9M314.3 276.9L364.5 254.5M451.4 245.9L471.5 240.7L578.9 212.4L640.3 213.2L720.6 233.8L749 264.8L774.1 245.9L804.2 252.8L863.1 300.1M33.6 894.2L20 901.2L22.7 916.6L36.3 918L32.2 908.2L36.3 899.8L33.6 894.2M255.3 1100L251.2 1116.8L259.4 1137.8L262.1 1123.8L275.7 1126.6L282.5 1151.8L305.6 1153.2L302.9 1133.6L292 1133.6L286.6 1132.2L281.1 1115.4L267.5 1107L255.3 1100M40.4 929.2L28.2 937.6L33.6 957.2L41.8 950.2L55.4 957.2L56.7 972.6L44.5 979.6L54 997.8L63.5 995L67.6 981L77.1 968.4M60.8 1017.4L48.6 1016L30.9 1024.4L30.9 1044L40.4 1049.6L47 1036.4L44.2 1030.8L51.3 1027.2L63.5 1037L75.8 1032.8L81.2 1044L74.4 1055.2L89.4 1073.4L81.2 1080.4L67.6 1094.4L79.8 1119.6L91.8 1111.1L92.1 1094.4L109.8 1091.6L111.1 1112.6L126.1 1118.2M1003.8 478.3L992.3 482.3L1001.9 493.1\" fill=\"none\" stroke=\"#d6d6d6\" stroke-width=\"0.05\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M627.3 1115.8L664.1 1122.7L680.8 1105.5L692.5 1102.1L710.9 1103.8L707.6 1119.3L726 1114.1L722.6 1095.2L721 1076.2L734.3 1088.3L739.4 1103.8L756.1 1096.9L777.8 1107.2L789.5 1114.1L782.3 1123.2L805.7 1118.6L802.9 1108.9L809.6 1100.3L830.1 1112.6L838 1126.1L849.7 1129.6L864.7 1119.3L861.4 1112.4L889.8 1081.4L904.9 1072.8L930.6 1074.4L928.3 1083.1L929.9 1091.7L945 1081.4L936.6 1055.6L926.6 1041.8L943.3 1036.7L953.4 1043.6L946.7 1053.9L964.5 1055.9L981.8 1059L986.8 1024.6L1008.7 1026.9L1022.7 1016.3L1014.9 992.2L1005.1 982.2L1012.4 972.1L1024.6 974.6L1039.2 989.7L1068.4 992.2L1083 982.2L1112.3 904.5L1207.2 799.3L1241.3 699L1238 622.1L1226.7 506.1L1248.6 443.5L1260.7 443.5L1265.6 428.5L1251 415.9L1216.9 348.3L1180.4 280.6L1156.1 280.6L1146.5 269.9L1158 265.9L1165.8 255.6L1148.8 228L1083 187.9L1039.2 150.4L1017.3 87.7L958.4 40.3L928.3 33.5L903.2 52.4L874.8 21.4L794.5 0.8L733.1 0L625.7 28.3L605.6 33.5L557.1 33.5L518.7 42.1L468.5 64.4L420 86.8L382.2 95.5L324.7 160.8L286.3 217.6L281.2 236.5L276.2 229.6L266.2 231.4L267.9 246.8L252.8 264L249.5 305.3L232.8 326L231.1 372.5L231.1 405.1L209.4 434.4L197.7 448.2L207.7 458.5L211 446.4L224.4 441.3L227.7 468.8L196 505L164.2 529L154.2 560L164.2 575.5L185.9 580.7L192.6 589.3L172.6 603L185.9 620.2L175.9 627.1L162.5 618.5L170.9 642.6L196 652.9L187.8 681.8L174.2 688.8L176.9 704.2L190.5 705.6L194.6 716.8L182.3 725.2L187.8 744.8L195.9 737.8L209.5 744.8L210.9 760.2L198.7 767.2L208.2 785.4L217.7 782.6L215 805L202.7 803.6L185.1 812L185.1 831.6L194.6 837.2L201.2 824L198.4 818.4L205.5 814.8L217.7 824.6L229.9 820.4L235.4 831.6L228.6 842.8L243.5 861L235.4 868L221.8 882L234 907.2L245.9 898.7L246.3 882L263.9 879.2L265.3 900.2L280.3 905.8L306.3 900.7L318 904.2L336.4 909.3L341.4 928.3L324.7 933.4L299.6 923.1L289.6 935.1L299.6 947.2L303 938.6L318 940.3L319.7 952.4L318 969.6L334.7 973L333.1 961L341.4 950.6L376.5 954.1L378.2 967.8L364.8 978.2L364.8 995.4L386.6 983.3L411.7 979.9L425 986.8L416.7 997.1L401.6 997.1L411.7 1010.9L431.7 1009.1L448.4 1000.5L443.4 1014.3L445.1 1028.1L465.2 1029.8L461.8 1016L483.5 1014.3L493.6 1029.8L495.3 1047L480.2 1050.4L470.2 1047L461.8 1057.3L481.9 1076.2L517 1071.1L530.4 1095.2L550.4 1083.1L573.8 1091.7L612.3 1090L632.3 1091.7L632.3 1100.3L619 1102.1L627.3 1115.8Z\" fill=\"#becbb1\"/><path d=\"M1017.3 87.7L1039.2 150.4L1083 187.9L1148.8 228L1165.8 255.6L1158 265.9M1156.1 280.6L1180.4 280.6L1216.9 348.3L1251 415.9L1265.6 428.5L1260.7 443.5L1248.6 443.5L1226.7 506.1L1238 622.1L1241.3 699L1207.2 799.3L1112.3 904.5L1083 982.2L1068.4 992.2L1039.2 989.7L1024.6 974.6L1012.4 972.1L1005.1 982.2L1014.9 992.2L1022.7 1016.3L1008.7 1026.9L986.8 1024.6L981.8 1059L964.5 1055.9L946.7 1053.9L953.4 1043.6L943.3 1036.7L926.6 1041.8L936.6 1055.6L945 1081.4L929.9 1091.7L928.3 1083.1L930.6 1074.4L904.9 1072.8L889.8 1081.4L861.4 1112.4L864.7 1119.3L849.7 1129.6L838 1126.1L830.1 1112.6L809.6 1100.3L802.9 1108.9L805.7 1118.6L782.3 1123.2L789.5 1114.1L777.8 1107.2L756.1 1096.9L739.4 1103.8L734.3 1088.3L721 1076.2L722.6 1095.2L726 1114.1L707.6 1119.3L710.9 1103.8L692.5 1102.1L689.2 1088.3L662.4 1091.7L652.4 1081.4L655.8 1064.2L669.1 1057.3L682.5 1060.8M742.7 1121L732.7 1143.4L754.4 1136.5L754.4 1121L742.7 1121M680.8 1105.5L664.1 1122.7L627.3 1115.8L619 1102.1L632.3 1100.3L632.3 1091.7L612.3 1090L573.8 1091.7L550.4 1083.1L530.4 1095.2L517 1071.1L481.9 1076.2L461.8 1057.3L470.2 1047L480.2 1050.4L495.3 1047L493.6 1029.8L483.5 1014.3L461.8 1016L465.2 1029.8L445.1 1028.1L443.4 1014.3L448.4 1000.5L463.5 993.7L475.2 986.8L468.5 981.6M435.1 1043.6L420 1043.6L421.1 1058.7L440.8 1069.5L445.1 1053.9L435.1 1043.6M431.7 1009.1L411.7 1010.9L401.6 997.1L416.7 997.1L425 986.8L411.7 979.9L386.6 983.3L364.8 995.4L364.8 978.2L378.2 967.8L376.5 954.1L366.5 938.6L336.4 909.3L318 904.2L306.3 900.7L311.3 888.7L301.3 873.2L324.7 876.6L328.1 888.7L336.4 880.1L331.4 866.3L314.7 862.9L311.3 850.8L296.3 856L301.3 843.9L309.7 838.8L294.6 831.9L277.9 842.2L264.5 835.3L272.9 826.7L289.6 813L281.2 794M341.4 928.3L324.7 933.4L299.6 923.1L289.6 935.1L299.6 947.2L303 938.6L318 940.3L319.7 952.4L318 969.6L334.7 973L333.1 961L341.4 950.6M369.9 895.6L383.2 907.6L378.2 878.4L369.9 895.6M246.1 759.6L219.4 733.8L222.7 718.3L212.7 687.4L211 673.6L222.7 670.1L229.4 678.7L231.1 661.5L219.4 649.5L196 652.9L170.9 642.6L162.5 618.5L175.9 627.1L185.9 620.2L172.6 603L192.6 589.3L214.4 599.6M185.9 580.7L164.2 575.5L154.2 560L164.2 529L196 505L227.7 468.8L224.4 441.3L211 446.4L207.7 458.5L197.7 448.2L209.4 434.4L231.1 405.1L231.1 372.5L232.8 326L249.5 305.3L252.8 264L267.9 246.8L266.2 231.4L276.2 229.6L281.2 236.5L286.3 217.6L324.7 160.8L382.2 95.5L420 86.8L468.5 64.4M518.7 42.1L557.1 33.5L605.6 33.5M468.5 64.4L518.7 42.1M605.6 33.5L625.7 28.3L733.1 0L794.5 0.8L874.8 21.4L903.2 52.4L928.3 33.5L958.4 40.3L1017.3 87.7M187.8 681.8L174.2 688.8L176.9 704.2L190.5 705.6L186.4 695.8L190.5 687.4L187.8 681.8M409.5 887.6L405.4 904.4L413.6 925.4L416.3 911.4L429.9 914.2L436.7 939.4L459.8 940.8L457.1 921.2L446.2 921.2L440.8 919.8L435.3 903L421.7 894.6L409.5 887.6M194.6 716.8L182.3 725.2L187.8 744.8L195.9 737.8L209.5 744.8L210.9 760.2L198.7 767.2L208.2 785.4L217.7 782.6L221.8 768.6L231.3 756M215 805L202.7 803.6L185.1 812L185.1 831.6L194.6 837.2L201.2 824L198.4 818.4L205.5 814.8L217.7 824.6L229.9 820.4L235.4 831.6L228.6 842.8L243.5 861L235.4 868L221.8 882L234 907.2L245.9 898.7L246.3 882L263.9 879.2L265.3 900.2L280.3 905.8M1158 265.9L1146.5 269.9L1156.1 280.6\" fill=\"none\" stroke=\"#7ca500\" stroke-width=\"0.5\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>" },
+  { id: "kv-guarda-sol", name: "Guarda-sol", fixed: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 200\"><path d=\"M200 200L100 100L200 0L200 200ZM200 200L100 100L0 200L200 200Z\" fill=\"#e8e8e8\"/><path d=\"M0 0L100 100L200 0L0 0Z\" fill=\"#d6d6d6\"/><path d=\"M0 0L100 100L0 200L0 0Z\" fill=\"#ffffff\"/><path d=\"M0 200L0 0L200 0L200 200L0 200\" fill=\"none\" stroke=\"#adadad\" stroke-width=\"0.05\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/><path d=\"M0 200L200 0M0 0L200 200\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"0.13\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>" },
+  { id: "kv-espreguicadeira", name: "Espreguiçadeira", fixed: "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"60\" height=\"200\" viewBox=\"0 0 60 200\"><path d=\"M0 200L60 200L60 0L0 0L0 200M0 80L60 80\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.09\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/></svg>" }
+];
+const SYM_GROUPS = [['kv', 'Padrões KV em planta', SYM_KV], ['veg-c', 'Vegetação em corte / elevação', SYM_VC], ['mob', 'Mesas com cadeiras', SYM_MOB.filter(d => d.id.startsWith('mesa-'))]];
 const SYM_BY_ID = {}; SYM_GROUPS.forEach(([g, , list]) => list.forEach(d => { d.grp = g; SYM_BY_ID[d.id] = d; }));
 const symSeed = id => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 function symBuild(d, pal, thumb, seed) {
+  if (d.fixed) return thumb ? d.fixed.replace(/stroke-width="([\d.]+)"/g, (m, v) => { const mm = d.fixed.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); return `stroke-width="${symN(clamp(+v, 0.13, 0.2) * 5 * Math.max(+mm[1], +mm[2]) / 48)}"`; }) : d.fixed;   // Biblioteca KV: desenho fixo, cores do arquivo
   const P = SYM_PALS[pal] || SYM_PALS.verde, rnd = hatchRng(seed == null ? symSeed(d.id) : seed);
   let W = mm => mm;
   if (thumb) { const m = d.gen(P, x => x, hatchRng(1)).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), D = m ? Math.max(+m[1], +m[2]) : 600; W = mm => symN(Math.max(mm, 0.18) * 5 * D / 48); }
@@ -5723,7 +5696,7 @@ function renderSymbols() {
       const b = document.createElement('button'); b.className = 'pict-tile symb-tile'; b.title = d.name + (d.dim ? ` (${String(d.dim).replace('.', ',')} m)` : ''); b.draggable = true;
       b.setAttribute('aria-label', `Inserir símbolo: ${d.name}`);
       b.innerHTML = `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(symBuild(d, pal, true))}"><span>${escapeHtml(d.name)}</span>`;
-      b.onclick = () => insertSymbol(d.id);
+      b.onclick = () => insertLibSymbol(d.id);
       b.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-kv-sym', d.id); e.dataTransfer.effectAllowed = 'copy'; });
       grid.appendChild(b);
     });
@@ -5731,18 +5704,18 @@ function renderSymbols() {
   });
 }
 /* inserção na escala: da imagem georreferenciada ou da folha no ponto; senão, a escala de referência do painel */
-function insertSymbol(id, point) {
+function insertLibSymbol(id, point) {
   const d = SYM_BY_ID[id]; if (!d) return Promise.resolve(null);
   const c = point || viewCenter(), sc = metersPerPtAt(c);
   const refN = clamp(parseFloat($('#sy-scale').value) || 200, 1, 100000), mpp = sc ? sc.mpp : refN * 0.0254 / 72;
   const userM = parseFloat(String($('#sy-size').value).replace(',', '.'));
-  const vary = $('#sy-vary').checked && d.grp !== 'mob';
+  const vary = $('#sy-vary').checked && d.grp !== 'mob' && !d.fixed;
   const svg = symBuild(d, $('#sy-pal').value, false, vary ? (Math.random() * 4294967296) >>> 0 : null);
   const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), vw = +m[1], vh = +m[2];
   /* fator: cm do desenho → pt da folha; vegetação pode ter a dimensão trocada (diâmetro da copa ou altura) */
   let k = 0.01 / mpp;
   if (d.dim && userM > 0 && d.grp !== 'mob') k *= userM / d.dim;
-  if (d.dim && d.grp === 'veg-p') k *= d.dim * 100 / Math.max(vw, vh);           // planta: desenho nominal ocupa o diâmetro da copa
+  if (d.dim && (d.grp === 'veg-p' || d.grp === 'kv')) k *= d.dim * 100 / Math.max(vw, vh);           // planta: desenho nominal ocupa o diâmetro da copa
   if (d.dim && d.grp === 'veg-c') k *= d.dim * 100 / vh;                         // corte: a altura do desenho é a altura da árvore
   return new Promise(res => fabric.loadSVGFromString(svg, (objs, opts) => {
     objs = (objs || []).filter(o => o && !((!o.fill || o.fill === 'none') && (!o.stroke || o.stroke === 'none')));
@@ -5759,6 +5732,169 @@ function insertSymbol(id, point) {
   }));
 }
 $('#sy-pal').addEventListener('change', renderSymbols);
+
+/* ---------------- Distribuir vegetação (V107): em linha ou em área, com sorteio de tipo, tamanho, cor, rotação e deslocamentos ---------------- */
+const isVegSym = d => !!d && d.dim && (d.grp === 'kv' || d.grp === 'veg-c');
+let distMode = 'line', distPick = new Set(), distLast = null;
+/* trajeto do elemento selecionado, em coordenadas da prancha: { pts, closed, mp } */
+function guidePath(o) {
+  if (!o || o.kvRole || o.kvTemp || o.type === 'activeSelection' || o.type === 'group') return null;
+  const M = o.calcTransformMatrix(), tp = (x, y) => fabric.util.transformPoint({ x, y }, M);
+  if (o.type === 'kvcurve') {
+    const segs = o._segsLocal(), pts = [];
+    segs.forEach((g, i) => { for (let s = i ? 1 : 0; s <= 16; s++) { const t = s / 16, u = 1 - t;
+      const x = u * u * u * g[0].x + 3 * u * u * t * g[1].x + 3 * u * t * t * g[2].x + t * t * t * g[3].x, y = u * u * u * g[0].y + 3 * u * u * t * g[1].y + 3 * u * t * t * g[2].y + t * t * t * g[3].y; pts.push(tp(x, y)); } });
+    return pts.length > 1 ? { pts, closed: !!o.closed, mp: o.closed ? [[closeRing(pts.map(p => [p.x, p.y]))]] : null } : null;
+  }
+  if (o.type === 'kvarrow' || o.type === 'line') { const v = vertsOf(o); return v.length === 2 ? { pts: v, closed: false, mp: null } : null; }
+  if ((o.type === 'kvpolyline' || o.type === 'polyline') && !o.closed) { const v = vertsOf(o); return v.length > 1 ? { pts: v, closed: false, mp: null } : null; }
+  if (typeof isBoolShape === 'function' && isBoolShape(o) && o.type !== 'image') {
+    const mp = shapeToMP(o), outer = mp[0][0].map(([x, y]) => ({ x, y }));
+    return { pts: outer, closed: true, mp };
+  }
+  return null;
+}
+function pointInMP(mp, x, y) {
+  const inRing = r => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  return mp.some(poly => inRing(poly[0]) && !poly.slice(1).some(inRing));
+}
+/* pontos ao longo do trajeto: espaçamento fixo + deslocamentos aleatórios longitudinal (ao longo) e transversal (perpendicular) */
+function linePoints(path, sp, jl, jt, rnd) {
+  const P = path.closed ? path.pts.concat([path.pts[0]]) : path.pts, cum = [0];
+  for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
+  const L = cum[cum.length - 1]; if (L <= 0 || sp <= 0) return [];
+  const at = d => { d = path.closed ? ((d % L) + L) % L : clamp(d, 0, L); let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const a = P[i - 1], b = P[i], seg = cum[i] - cum[i - 1] || 1, t = (d - cum[i - 1]) / seg, ux = (b.x - a.x) / seg, uy = (b.y - a.y) / seg;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, nx: -uy, ny: ux }; };
+  const n = path.closed ? Math.max(1, Math.round(L / sp)) : Math.floor(L / sp + 1e-6) + 1, step = path.closed ? L / n : sp, start = path.closed ? 0 : (L - (n - 1) * sp) / 2;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const q = at(start + i * step + (rnd() * 2 - 1) * jl), t = (rnd() * 2 - 1) * jt;
+    out.push({ x: q.x + q.nx * t, y: q.y + q.ny * t });
+  }
+  return out;
+}
+/* pontos na área: sorteio com distância mínima (espaçamento × (1 − irregularidade)) */
+function areaPoints(mp, sp, irr, rnd) {
+  const xs = mp.flatMap(p => p[0].map(q => q[0])), ys = mp.flatMap(p => p[0].map(q => q[1]));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const dmin = sp * (1 - 0.6 * irr), target = Math.max(1, Math.round(Math.abs(mpArea(mp)) / (sp * sp))), out = [];
+  /* grade regular deslocada + jitter: cobre a área de forma uniforme; a irregularidade mistura com sorteio livre */
+  for (let y = y0 + sp / 2; y < y1; y += sp * 0.866) for (let x = x0 + sp / 2 + (Math.round((y - y0) / (sp * 0.866)) % 2) * sp / 2; x < x1; x += sp) {
+    const px = x + (rnd() * 2 - 1) * sp * 0.5 * irr, py = y + (rnd() * 2 - 1) * sp * 0.5 * irr;
+    if (pointInMP(mp, px, py) && out.every(q => Math.hypot(q.x - px, q.y - py) >= dmin)) out.push({ x: px, y: py });
+  }
+  let tries = 0;
+  while (out.length < target && tries++ < target * 40) {
+    const px = x0 + rnd() * (x1 - x0), py = y0 + rnd() * (y1 - y0);
+    if (pointInMP(mp, px, py) && out.every(q => Math.hypot(q.x - px, q.y - py) >= dmin)) out.push({ x: px, y: py });
+  }
+  return out;
+}
+/* variação de cor: mesmo desvio de matiz/luminosidade/saturação para todas as cores do exemplar (sombra continua sombra) */
+function jitterColor(c, dh, ds, dl) {
+  if (!c || typeof c !== 'string' || c === 'none' || c === 'transparent') return c;
+  let col; try { col = new fabric.Color(c); } catch (e) { return c; }
+  const [r, g, b] = col.getSource(), a = col.getAlpha();
+  const R = r / 255, G = g / 255, B = b / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0, s = 0;
+  if (d) { s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === R ? ((G - B) / d + (G < B ? 6 : 0)) : mx === G ? (B - R) / d + 2 : (R - G) / d + 4; h /= 6; }
+  h = (h + dh + 1) % 1; s = clamp(s * (1 + ds), 0, 1); const L2 = clamp(l + dl * (l < 0.25 ? 0.4 : 1), 0, 1);
+  const q = L2 < 0.5 ? L2 * (1 + s) : L2 + s - L2 * s, p = 2 * L2 - q, f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  const out = s ? [f(h + 1 / 3), f(h), f(h - 1 / 3)] : [L2, L2, L2];
+  return `rgba(${out.map(v => Math.round(v * 255)).join(',')},${a})`;
+}
+/* monta um exemplar (sem adicionar à prancha) */
+function buildLibSymbol(d, mpp, o = {}) {
+  const userM = o.sizeM > 0 ? o.sizeM : null;
+  const svg = symBuild(d, $('#sy-pal').value, false, o.seed != null ? o.seed : null);
+  const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), vw = +m[1], vh = +m[2];
+  let k = 0.01 / mpp;
+  if (d.dim && userM && d.grp !== 'mob') k *= userM / d.dim;
+  if (d.dim && (d.grp === 'veg-p' || d.grp === 'kv')) k *= d.dim * 100 / Math.max(vw, vh);
+  if (d.dim && d.grp === 'veg-c') k *= d.dim * 100 / vh;
+  k *= o.scaleK || 1;
+  return new Promise(res => fabric.loadSVGFromString(svg, (objs, opts) => {
+    objs = (objs || []).filter(x => x && !((!x.fill || x.fill === 'none') && (!x.stroke || x.stroke === 'none')));
+    if (!objs.length) { res(null); return; }
+    objs.forEach(x => {
+      if (x.stroke && x.stroke !== 'none' && x.strokeWidth > 0) x.set({ strokeWidth: mm2pt(x.strokeWidth), strokeUniform: true, kvDash: 'solid' }); else x.set({ strokeWidth: 0, strokeUniform: true });
+      if (o.color) { x.set('fill', jitterColor(x.fill, ...o.color)); if (x.stroke) x.set('stroke', jitterColor(x.stroke, ...o.color)); }
+    });
+    const g = objs.length === 1 ? objs[0] : fabric.util.groupSVGElements(objs, opts);
+    g.set({ scaleX: (g.scaleX || 1) * k, scaleY: (g.scaleY || 1) * k, angle: o.angle || 0 });
+    g.kvSvg = true; g.kvName = d.name;
+    res(g);
+  }));
+}
+/* adiciona vários elementos de uma vez: um só passo de desfazer e um só salvamento */
+function addUsersBatch(objs) {
+  objs.forEach(obj => { obj.set({ kvId: uid() }); canvas.add(obj); applyObjState(obj); });
+  raiseChrome();
+  if (objs.length) { canvas.discardActiveObject(); canvas.setActiveObject(objs.length === 1 ? objs[0] : new fabric.ActiveSelection(objs, { canvas })); }
+  canvas.requestRenderAll(); commit(); scheduleLayers(); refreshPanel();
+}
+function readDistUI() {
+  const num = (id, def) => { const v = parseFloat(String($(id).value).replace(',', '.')); return isFinite(v) ? v : def; };
+  return { mode: distMode, ids: [...distPick], sp: Math.max(0.2, num('#dt-sp', 6)), jl: Math.max(0, num('#dt-jl', 0)), jt: Math.max(0, num('#dt-jt', 0)), irr: clamp(num('#dt-irr', 40), 0, 100) / 100,
+    sv: clamp(num('#dt-sv', 20), 0, 90) / 100, cv: clamp(num('#dt-cv', 10), 0, 100) / 100, rot: $('#dt-rot').checked, del: $('#dt-del').checked };
+}
+async function runDistribution(again) {
+  const cfg = again && distLast ? { ...readDistUI(), mode: distLast.cfg.mode } : readDistUI();
+  if (!cfg.ids.length) { toast('Escolha pelo menos um símbolo de vegetação para sortear.', true); return; }
+  let path = null, guide = null;
+  if (again && distLast) { path = distLast.path; }
+  else {
+    guide = canvas.getActiveObject(); path = guidePath(guide);
+    if (!path) { toast(cfg.mode === 'line' ? 'Selecione uma linha, polilinha ou curva para distribuir ao longo dela.' : 'Selecione uma forma fechada (retângulo, círculo, polígono ou curva fechada) para preencher.', true); return; }
+    if (cfg.mode === 'area' && !path.mp) { toast('Para distribuir em área, selecione uma forma fechada.', true); return; }
+  }
+  const c0 = path.pts[0], sc = metersPerPtAt(c0), refN = clamp(parseFloat($('#sy-scale').value) || 200, 1, 100000), mpp = sc ? sc.mpp : refN * 0.0254 / 72;
+  const rnd = hatchRng((Math.random() * 4294967296) >>> 0), m2pt = v => v / mpp;
+  const pts = cfg.mode === 'line' ? linePoints(path, m2pt(cfg.sp), m2pt(cfg.jl), m2pt(cfg.jt), rnd) : areaPoints(path.mp, m2pt(cfg.sp), cfg.irr, rnd);
+  if (!pts.length) { toast('Nenhuma posição coube no trajeto com esse espaçamento.', true); return; }
+  if (pts.length > 600 && !confirm(`Serão inseridos ${pts.length} símbolos. Continuar?`)) return;
+  setTool && setTool('select');
+  $('#dt-status').textContent = `Distribuindo ${pts.length} símbolos…`; await tick();
+  /* área: os mais ao fundo (acima na folha) primeiro, para a sobreposição ficar natural */
+  if (cfg.mode === 'area') pts.sort((a, b) => a.y - b.y);
+  const made = [];
+  for (const p of pts) {
+    const d = SYM_BY_ID[cfg.ids[Math.floor(rnd() * cfg.ids.length)]];
+    const sK = 1 + (rnd() * 2 - 1) * cfg.sv, col = cfg.cv > 0 ? [(rnd() * 2 - 1) * cfg.cv * 0.06, (rnd() * 2 - 1) * cfg.cv * 0.5, (rnd() * 2 - 1) * cfg.cv * 0.18] : null;
+    const g = await buildLibSymbol(d, mpp, { scaleK: sK, color: col, angle: cfg.rot && d.grp === 'kv' && !/sombra/.test(d.id) ? rnd() * 360 : 0,   /* copas com sombra não giram: a sombra mantém a direção */ seed: d.fixed ? null : (rnd() * 4294967296) >>> 0 });
+    if (!g) continue;
+    /* corte: a base da árvore fica sobre o ponto; planta: o centro */
+    g.setPositionByOrigin(new fabric.Point(p.x, p.y), 'center', d.grp === 'veg-c' ? 'bottom' : 'center');
+    made.push(g);
+  }
+  if (again && distLast) { distLast.objs.forEach(o => canvas.remove(o)); }
+  addUsersBatch(made);
+  if (!again && guide && cfg.del) { canvas.remove(guide); canvas.requestRenderAll(); commit(); scheduleLayers(); }
+  distLast = { path, cfg, objs: made };
+  $('#dt-again').disabled = false;
+  $('#dt-status').textContent = `${made.length} símbolos ${cfg.mode === 'line' ? 'ao longo da linha' : 'na área'} (${sc ? sc.label : '1:' + refN.toLocaleString('pt-BR')}). “Sortear de novo” troca este conjunto por outro sorteio.`;
+}
+function renderDistPick() {
+  const grid = $('#dt-pick'); grid.innerHTML = '';
+  SYM_GROUPS.forEach(([g, , list]) => list.filter(isVegSym).forEach(d => {
+    const b = document.createElement('button'); b.className = 'pict-tile symb-tile dt-tile'; b.title = d.name; b.setAttribute('aria-pressed', String(distPick.has(d.id)));
+    b.setAttribute('aria-label', `Incluir no sorteio: ${d.name}`);
+    b.innerHTML = `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(symBuild(d, $('#sy-pal').value, true))}"><span>${escapeHtml(d.name)}</span>`;
+    b.onclick = () => { if (distPick.has(d.id)) distPick.delete(d.id); else distPick.add(d.id); b.setAttribute('aria-pressed', String(distPick.has(d.id))); };
+    grid.appendChild(b);
+  }));
+}
+function setDistMode(m) {
+  distMode = m; setPressed($('#dt-line'), m === 'line'); setPressed($('#dt-area'), m === 'area');
+  $$('.dt-line-only').forEach(e => { e.hidden = m !== 'line'; }); $$('.dt-area-only').forEach(e => { e.hidden = m !== 'area'; });
+  $('#dt-sp-lbl').textContent = m === 'line' ? 'Espaçamento (m)' : 'Espaçamento médio (m)';
+}
+$('#dt-line').onclick = () => setDistMode('line'); $('#dt-area').onclick = () => setDistMode('area');
+$('#dt-go').onclick = () => runDistribution(false);
+$('#dt-again').onclick = () => runDistribution(true);
+['kv-copa-verde-sombra', 'kv-copa-clara-sombra'].forEach(id => distPick.add(id));
+$('#sy-pal').addEventListener('change', () => { if ($('#dt-pick').children.length) renderDistPick(); });
 
 /* Cores de grupos / SVG / ícones: troca cada cor presente por outra */
 function colorKey(c) { if (!c || typeof c !== 'string' || c === 'none' || c === 'transparent') return null; try { const k = new fabric.Color(c); return k.getAlpha() === 0 ? null : '#' + k.toHex().toLowerCase(); } catch (e) { return null; } }
