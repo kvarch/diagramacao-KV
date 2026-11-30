@@ -299,6 +299,10 @@ body.resizing-dock{cursor:col-resize;user-select:none}
 .pict-tile img{width:28px;height:28px}
 .pict-tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pict-tile:hover{border-color:var(--md-sys-color-primary)}
+.symb-tile{min-height:72px}.symb-tile img{width:44px;height:44px;object-fit:contain}
+.sym-h{margin:16px 0 8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--md-sys-color-on-surface-variant)}
+#sy-lists .sym-h:first-child{margin-top:8px}
+#panel-pict .seg .btn{min-width:0;padding-left:4px;padding-right:4px;letter-spacing:.02em}
 .svgc-row{gap:10px;padding:0 4px}
 .svgc-row input[type=color]{width:48px;height:40px;flex:none}
 .svgc-row span{font-variant-numeric:tabular-nums;font-size:12.5px}
@@ -734,6 +738,8 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
           <button class="btn" id="axo-obj-update">Atualizar agora</button>
           <button class="btn" id="axo-obj-unlink">Desvincular</button>
         </div>
+        <button class="btn block" id="axo-snap-diag" style="margin-top:6px" title="Mostra quantos pontos de encaixe esta vista tem e por que algo pode não estar encaixando">Diagnóstico de encaixe</button>
+        <pre class="info" id="axo-snap-out" hidden style="white-space:pre-wrap;font-size:11px;user-select:text;max-height:220px;overflow:auto"></pre>
       </section>
       <section class="section" id="sec-svgcolors" hidden>
         <h2>Cores do desenho</h2>
@@ -1028,12 +1034,25 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
       <div class="seg" role="group" aria-label="Tipo de elemento" style="display:flex;margin:12px 16px 0">
         <button class="btn" id="pk-pict" aria-pressed="true" style="flex:1">Pictogramas</button>
         <button class="btn" id="pk-label" aria-pressed="false" style="flex:1">Rótulos</button>
+        <button class="btn" id="pk-sym" aria-pressed="false" style="flex:1">Símbolos</button>
       </div>
+      <section class="section" id="sec-sym" hidden>
+        <h2>Simbologia</h2>
+        <p class="hint">Vegetação, guarda-sóis, espreguiçadeiras e mesas, inseridos na escala da folha (ou da imagem georreferenciada sob o ponto). Clique para inserir ou arraste para a folha.</p>
+        <div class="field"><label for="sy-pal">Cores ao inserir</label><select id="sy-pal"><option value="verde">Verde</option><option value="cinza">Cinza</option><option value="traco">Traço (preto e branco)</option></select></div>
+        <div class="row2">
+          <div class="field"><label for="sy-size">Vegetação: copa ou altura (m)</label><input type="number" id="sy-size" min="0.2" max="60" step="0.5" placeholder="padrão"></div>
+          <div class="field"><label for="sy-scale">Escala se a folha não tiver (1:)</label><input type="number" id="sy-scale" value="200" min="1" step="25"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="sy-vary" checked> Variar a forma de cada árvore ao inserir</label>
+        <p class="info">Depois de inserido, o símbolo é um vetor: traço, tipo de linha, cores, transparência e hachura pela barra superior; cada cor separadamente em “Cores do elemento” (aba Objeto). Ctrl+Shift+G desagrupa as partes.</p>
+        <p class="info" id="sy-status" aria-live="polite"></p>
+        <div id="sy-lists"></div>
+      </section>
       <section class="section" id="sec-labels" hidden>
         <h2>Rótulos</h2>
         <p class="hint">Texto com caixa para identificar áreas e elementos. Clique para inserir e digite; depois ajuste texto (tamanho, cor, fonte) e caixa (cor, borda, margem, largura) pela barra superior. Espelhar muda o lado da ponta; também dá para girar e redimensionar.</p>
         <div class="pict-grid" id="lb-grid"></div>
-        <p class="info">Em breve: biblioteca de símbolos nesta aba.</p>
       </section>
       <section class="section" id="sec-pict">
         <h2>Pictogramas</h2>
@@ -1180,7 +1199,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V103 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V105 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1241,7 +1260,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V103 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V105 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -3174,10 +3193,11 @@ function labelTile(pr) {
 }
 LABEL_PRESETS.forEach(pr => $('#lb-grid').appendChild(labelTile(pr)));
 function setIconKind(k) {
-  setPressed($('#pk-pict'), k === 'pict'); setPressed($('#pk-label'), k === 'label');
-  $('#sec-pict').hidden = $('#sec-svg').hidden = k !== 'pict'; $('#sec-labels').hidden = k !== 'label';
+  setPressed($('#pk-pict'), k === 'pict'); setPressed($('#pk-label'), k === 'label'); setPressed($('#pk-sym'), k === 'sym');
+  $('#sec-pict').hidden = $('#sec-svg').hidden = k !== 'pict'; $('#sec-labels').hidden = k !== 'label'; $('#sec-sym').hidden = k !== 'sym';
+  if (k === 'sym' && !$('#sy-lists').children.length && typeof renderSymbols === 'function') renderSymbols();
 }
-$('#pk-pict').onclick = () => setIconKind('pict'); $('#pk-label').onclick = () => setIconKind('label');
+$('#pk-pict').onclick = () => setIconKind('pict'); $('#pk-label').onclick = () => setIconKind('label'); $('#pk-sym').onclick = () => setIconKind('sym');
 function addUser(obj, base, select) {
   if (defHatch && !obj.kvHatch && hatchable(obj) && obj.fill && obj.fill !== 'transparent') obj.kvHatch = { ...defHatch };
   const sh = sheetOf(obj);
@@ -4466,6 +4486,8 @@ stageEl.addEventListener('drop', async e => {
   const p = scenePt(e.clientX, e.clientY); setActiveSheet(sheetAt(p).id);
   const ic = e.dataTransfer.getData('application/x-kv-icon');
   if (ic) { try { const d = JSON.parse(ic); await insertPict(d.lib, d.name, p); } catch (err) {} return; }
+  const sy = e.dataTransfer.getData('application/x-kv-sym');
+  if (sy) { await insertSymbol(sy, p); return; }
   const items = [...(e.dataTransfer.items || [])].filter(i => i.kind === 'file');
   const jobs = items.map(i => ({ file: i.getAsFile(), handleP: i.getAsFileSystemHandle ? i.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null) }));
   for (const j of jobs) {
@@ -5455,6 +5477,288 @@ function insertSvgText(text, name, point) {
 }
 $('#pi-svg').onclick = () => $('#in-svg').click();
 $('#in-svg').addEventListener('change', async e => { for (const f of e.target.files) await insertSvgText(await f.text(), f.name); e.target.value = ''; });
+
+/* ---------------- Simbologia (V105): vegetação em planta e corte, guarda-sóis, espreguiçadeiras e mesas ----------------
+   Cada símbolo é um gerador de SVG desenhado em CENTÍMETROS reais (viewBox), com traços em MM NO PAPEL (função W).
+   Ao inserir: o SVG entra como grupo vetorial (kvSvg), na escala da folha/imagem georreferenciada no ponto, ou na escala
+   de referência do painel. Cores, traço, tipo de linha, opacidade e hachura editam-se pela barra e por "Cores do elemento". */
+const SYM_PALS = {
+  verde: { label: 'Verde', light: '#ebeee6', fill: '#bccaa9', fill2: '#a5b98f', line: '#7a7a7a', dot: '#56634a', furn: '#ffffff', fline: '#303030', fshade: '#d9d9d9',
+    e1: '#b3c3a2', e2: '#98ad86', e3: '#d3ddc8', trunk: '#8a8478' },
+  cinza: { label: 'Cinza', light: '#eeeeee', fill: '#d4d4d4', fill2: '#bdbdbd', line: '#6e6e6e', dot: '#555555', furn: '#ffffff', fline: '#303030', fshade: '#d9d9d9',
+    e1: '#bdbdbd', e2: '#a6a6a6', e3: '#d9d9d9', trunk: '#a3a3a3' },
+  traco: { label: 'Traço (preto e branco)', light: '#ffffff', fill: '#ffffff', fill2: '#ffffff', line: '#000000', dot: '#000000', furn: '#ffffff', fline: '#000000', fshade: '#ffffff',
+    e1: '#ffffff', e2: '#ffffff', e3: '#ffffff', trunk: '#ffffff', stroked: true }
+};
+const symN = v => Math.round(v * 10) / 10;
+const symPoly = pts => 'M' + pts.map(p => symN(p[0]) + ' ' + symN(p[1])).join('L') + 'Z';
+const symLine = pts => 'M' + pts.map(p => symN(p[0]) + ' ' + symN(p[1])).join('L');
+const symDots = (pts, r) => pts.map(([x, y]) => `M${symN(x - r)} ${symN(y)}a${r} ${r} 0 1 0 ${symN(2 * r)} 0a${r} ${r} 0 1 0 ${symN(-2 * r)} 0Z`).join('');
+const symSvg = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+const symPath = (d, fill, stroke, sw, extra = '') => `<path d="${d}" fill="${fill || 'none'}"${stroke ? ` stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"` : ''}${extra}/>`;
+
+/* contorno recortado (copa em planta): lobos pontiagudos sobre um raio que varia devagar */
+function symJagged(cx, cy, R, rnd, o = {}) {
+  const n = o.n || 44, depth = o.depth ?? 0.16, ex = o.ex || 1, ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3], amp = o.amp ?? 1;
+  const f = t => 1 + amp * (0.08 * Math.sin(2 * t + ph[0]) + 0.06 * Math.sin(3 * t + ph[1]) + 0.04 * Math.sin(5 * t + ph[2]));
+  const pts = [], st = 2 * Math.PI / n, P = (t, r) => [cx + Math.cos(t) * r * ex, cy + Math.sin(t) * r];
+  for (let i = 0; i < n; i++) {
+    const t = i * st + (rnd() - 0.5) * st * 0.35, F = R * f(t);
+    pts.push(P(t, F * (1 - depth * (0.45 + 0.55 * rnd()) * (rnd() < 0.15 ? 1.9 : 1))));
+    pts.push(P(t + st * (0.42 + rnd() * 0.16), F * (0.93 + 0.07 * rnd())));
+    if (rnd() < 0.55) pts.push(P(t + st * 0.72, F * (1 - depth * (0.25 + 0.3 * rnd()))));
+  }
+  return pts;
+}
+function symScatter(cx, cy, R, rnd, n, ex = 1) { const out = []; while (out.length < n) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * R * 0.82; out.push([cx + Math.cos(a) * r * ex, cy + Math.sin(a) * r]); } return out; }
+
+/* ---------- vegetação em planta (nominal 600 cm) ---------- */
+const SYM_VP = [
+  { id: 'copa-recortada', name: 'Copa recortada', dim: 6, gen: (P, W, rnd) => symSvg(640, 640, symPath(symPoly(symJagged(320, 320, 300, rnd)), P.light, P.stroked ? P.line : '', W(0.18))) },
+  { id: 'copa-contorno', name: 'Copa em contorno', dim: 6, gen: (P, W, rnd) => symSvg(640, 640,
+      symPath(symPoly(symJagged(320, 320, 300, rnd, { depth: 0.2 })), P.stroked ? '#ffffff' : 'none', P.line, W(0.25)) +
+      symPath(symDots(symScatter(320, 320, 290, rnd, 26), 3.2), P.dot)) },
+  { id: 'copa-verde', name: 'Copa com contorno', dim: 6, gen: (P, W, rnd) => symSvg(640, 640,
+      symPath(symPoly(symJagged(320, 320, 300, rnd, { depth: 0.2 })), P.fill, P.line, W(0.25)) +
+      symPath(symDots(symScatter(320, 320, 290, rnd, 30), 3.2), P.dot)) },
+  { id: 'copa-folhas', name: 'Copa em folhas', dim: 5, gen: (P, W, rnd) => {
+      const c = 320, R = 300, n = 8, hw = Math.PI / n * 0.86; let leaves = '', veins = '';
+      for (let i = 0; i < n; i++) {
+        const a = i * 2 * Math.PI / n + rnd() * 0.15, pts = [], Q = (t, r) => [c + Math.cos(t) * r, c + Math.sin(t) * r];
+        for (let k = 0; k <= 8; k++) { const r = R * (0.1 + 0.85 * k / 8); pts.push(Q(a - hw * Math.pow(k / 8, 0.55), r)); }
+        const lobes = 3; for (let k = 0; k < lobes * 2; k++) { const t = a - hw + (k + 0.5) * hw / lobes; pts.push(Q(t, R * (k % 2 ? 0.88 : 1))); }
+        for (let k = 8; k >= 0; k--) { const r = R * (0.1 + 0.85 * k / 8); pts.push(Q(a + hw * Math.pow(k / 8, 0.55), r)); }
+        leaves += symPoly(pts);
+        veins += symLine([Q(a, R * 0.06), Q(a, R * 0.86)]) + symLine([Q(a, R * 0.42), Q(a - hw * 0.55, R * 0.86)]) + symLine([Q(a, R * 0.42), Q(a + hw * 0.55, R * 0.86)]);
+      }
+      return symSvg(640, 640, symPath(leaves, P.light, P.line, W(0.18)) + symPath(veins, '', P.line, W(0.13)));
+    } },
+  { id: 'copa-catavento', name: 'Copa raiada', dim: 6, gen: (P, W, rnd) => {
+      const c = 320, R = 300; let d = `M${c - R} ${c}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0Z`;
+      for (let i = 0; i < 13; i++) { const a = i * 2 * Math.PI / 13 + rnd() * 0.2, w = 0.05 + rnd() * 0.04, r0 = R * (0.4 + rnd() * 0.25), r1 = R * 0.96, Q = (t, r) => [c + Math.cos(t) * r, c + Math.sin(t) * r];
+        d += symPoly([Q(a, r0), Q(a - w, r1), Q(a + w, r1)]); }
+      return symSvg(640, 640, symPath(d, P.light, P.stroked ? P.line : '', W(0.18), ' fill-rule="evenodd"'));
+    } },
+  { id: 'copa-lobada', name: 'Copa lobada', dim: 6, gen: (P, W, rnd) => {
+      const c = 320, R = 270, sc = (r, n, k) => { let d = ''; for (let i = 0; i <= n; i++) { const a = i * 2 * Math.PI / n, b = (i - 0.5) * 2 * Math.PI / n, rr = r * (1 + (rnd() - 0.5) * 0.06);
+        d += i === 0 ? `M${symN(c + Math.cos(a) * rr)} ${symN(c + Math.sin(a) * rr)}` : `Q${symN(c + Math.cos(b) * rr * k)} ${symN(c + Math.sin(b) * rr * k)} ${symN(c + Math.cos(a) * rr)} ${symN(c + Math.sin(a) * rr)}`; } return d + 'Z'; };
+      return symSvg(640, 640, symPath(sc(R, 15, 1.2), P.fill, P.line, W(0.25)) + symPath(sc(R * 0.5, 7, 1.25), '', P.line, W(0.13)) + symPath(symDots([[c, c]], 8), P.line));
+    } },
+  { id: 'copa-ramos', name: 'Copa com ramos', dim: 6, gen: (P, W, rnd) => {
+      const c = 320, R = 300; let br = '';
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + rnd() * 0.4, Q = (t, r) => [c + Math.cos(t) * r, c + Math.sin(t) * r], m = R * (0.4 + rnd() * 0.15);
+        br += symLine([Q(a, 10), Q(a + 0.05, m), Q(a - 0.04, R * 0.85)]) + symLine([Q(a + 0.05, m), Q(a + 0.38, R * 0.78)]) + symLine([Q(a - 0.02, m * 0.7), Q(a - 0.36, R * 0.62)]); }
+      return symSvg(640, 640, symPath(`M${c - R} ${c}a${R} ${R} 0 1 0 ${2 * R} 0a${R} ${R} 0 1 0 ${-2 * R} 0Z`, P.light, P.line, W(0.25)) + symPath(br, '', P.line, W(0.18)));
+    } },
+  { id: 'palmeira-p', name: 'Palmeira', dim: 5, gen: (P, W, rnd) => {
+      const c = 320, R = 300; let fr = '', rib = '';
+      for (let i = 0; i < 9; i++) { const a = i * 2 * Math.PI / 9 + (rnd() - 0.5) * 0.3, L = R * (0.85 + rnd() * 0.15), ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux, pts = [], back = [];
+        for (let k = 0; k <= 10; k++) { const s = k / 10, x = c + ux * L * s, y = c + uy * L * s, w = L * 0.13 * Math.sin(Math.PI * Math.min(1, s * 1.05)) * (k % 2 ? 0.55 : 1);
+          pts.push([x + nx * w, y + ny * w]); back.unshift([x - nx * w, y - ny * w]); }
+        fr += symPoly(pts.concat(back)); rib += symLine([[c, c], [c + ux * L * 0.97, c + uy * L * 0.97]]); }
+      return symSvg(640, 640, symPath(fr, P.fill, P.line, W(0.18)) + symPath(rib, '', P.line, W(0.13)) + symPath(symDots([[c, c]], 14), P.fill2, P.line, W(0.18)));
+    } },
+  { id: 'conifera-p', name: 'Conífera', dim: 4, gen: (P, W, rnd) => {
+      const c = 320, star = (n, r1, r2, off) => { const pts = []; for (let i = 0; i < n * 2; i++) { const a = off + i * Math.PI / n, r = (i % 2 ? r2 : r1) * (1 + (rnd() - 0.5) * 0.08); pts.push([c + Math.cos(a) * r, c + Math.sin(a) * r]); } return symPoly(pts); };
+      return symSvg(640, 640, symPath(star(26, 300, 235, 0), P.fill, P.line, W(0.25)) + symPath(star(16, 185, 140, 0.1), P.fill2, P.line, W(0.18)) + symPath(star(9, 80, 55, 0.2), P.light, P.line, W(0.13)));
+    } },
+  { id: 'arbusto-p', name: 'Arbusto', dim: 1.6, gen: (P, W, rnd) => {
+      let d = ''; [[300, 330, 190], [450, 260, 150], [430, 440, 140]].forEach(([x, y, r]) => { d += symPoly(symJagged(x, y, r, rnd, { n: 22, depth: 0.22 })); });
+      return symSvg(640, 640, symPath(d, P.fill, P.line, W(0.18)) + symPath(symDots(symScatter(360, 340, 220, rnd, 14), 4), P.dot));
+    } },
+  { id: 'macico-p', name: 'Maciço / forração', dim: 5, gen: (P, W, rnd) => symSvg(640, 400,
+      symPath(symPoly(symJagged(320, 200, 175, rnd, { n: 60, depth: 0.1, ex: 1.75, amp: 1.4 })), P.fill2, P.line, W(0.18)) +
+      symPath(symDots(symScatter(320, 200, 160, rnd, 40, 1.7), 3.5), P.dot)) },
+  { id: 'touceira-p', name: 'Touceira / gramínea', dim: 1, gen: (P, W, rnd) => {
+      const c = 320; let d = ''; for (let i = 0; i < 34; i++) { const a = rnd() * 6.283, L = 300 * (0.45 + rnd() * 0.55), b = a + (rnd() - 0.5) * 0.5;
+        d += `M${c} ${c}Q${symN(c + Math.cos(a) * L * 0.6)} ${symN(c + Math.sin(a) * L * 0.6)} ${symN(c + Math.cos(b) * L)} ${symN(c + Math.sin(b) * L)}`; }
+      return symSvg(640, 640, symPath(d, '', P.line, W(0.18)));
+    } }
+];
+
+/* ---------- vegetação em corte / elevação (altura nominal em cm; chão na base do desenho) ---------- */
+function symBlob(x, y, r, rnd) { const n = 6, pts = []; for (let i = 0; i < n; i++) { const a = i * 2 * Math.PI / n + rnd() * 0.5, rr = r * (0.55 + rnd() * 0.6); pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); } return symPoly(pts); }
+/* folhagem em tufos: base, sombra e luz — imita a textura das referências com poucos caminhos vetoriais */
+function symFoliage(inside, box, rnd, o = {}) {
+  const [x0, y0, x1, y1] = box, cw = x1 - x0, ch = y1 - y0, leaf = o.leaf || Math.max(cw, ch) / 30, nCl = o.clusters || 12;
+  /* tufos: dão volume (sombra embaixo/à direita, luz em cima/à esquerda) */
+  const cls = []; let guard = 0;
+  while (cls.length < nCl && guard++ < 4000) { const x = x0 + rnd() * cw, y = y0 + rnd() * ch; if (inside(x, y)) cls.push([x, y, (0.18 + rnd() * 0.1) * Math.min(cw, ch * 1.2)]); }
+  const near = (x, y) => { let b = null, bd = 1e18; cls.forEach(c => { const d = (c[0] - x) ** 2 + (c[1] - y) ** 2; if (d < bd) { bd = d; b = c; } }); return b; };
+  const edge = (x, y) => { let k = 0; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([a, b]) => { if (!inside(x + a * leaf * 2.2, y + b * leaf * 2.2)) k++; }); return k; };
+  let base = '', dark = '', lite = '';
+  const st = leaf * 1.15;
+  for (let y = y0; y <= y1; y += st) for (let x = x0; x <= x1; x += st) {
+    const px = x + (rnd() - 0.5) * st, py = y + (rnd() - 0.5) * st;
+    if (!inside(px, py)) { if (rnd() < 0.06 && inside(px + (rnd() - 0.5) * leaf * 4, py + (rnd() - 0.5) * leaf * 4)) base += symBlob(px, py, leaf * 0.7, rnd); continue; }
+    const e = edge(px, py); if (e && rnd() < 0.3 * e) continue;               // borda recortada
+    if (!e && rnd() < 0.05) continue;                                          // pequenas falhas na copa
+    base += symBlob(px, py, leaf * (0.95 + rnd() * 0.35), rnd);
+    const c = near(px, py); if (!c) continue;
+    const dx = (px - c[0]) / c[2], dy = (py - c[1]) / c[2], sh = dy + dx * 0.4 + (rnd() - 0.5) * 0.5;
+    if (sh > 0.2 && rnd() < 0.7) dark += symBlob(px + leaf * 0.25, py + leaf * 0.25, leaf * (0.7 + rnd() * 0.3), rnd);
+    else if (sh < -0.45 && rnd() < 0.5) lite += symBlob(px - leaf * 0.2, py - leaf * 0.2, leaf * 0.6, rnd);
+  }
+  return { base, dark, lite };
+}
+function symTreeE(P, W, rnd, o) {
+  const Wd = o.w, H = o.h, cx = Wd / 2, cyB = H - o.clear, ctop = H - o.h * 0.98;     // copa de ctop (topo) a cyB (base)
+  const rx = o.cw / 2, ry = (cyB - ctop) / 2, cy = ctop + ry;
+  const inside = o.shape === 'cone' ? (x, y) => y > ctop && y < cyB && Math.abs(x - cx) < rx * (y - ctop) / (cyB - ctop) * (0.92 + 0.16 * Math.sin(y / 23))
+    : o.shape === 'column' ? (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 4 < 1
+    : (x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1 - 0.18 * Math.sin(Math.atan2(y - cy, x - cx) * 3 + o.ph);
+  /* tronco e galhos */
+  const tw = o.tw, lean = (rnd() - 0.5) * tw, top = o.shape === 'cone' ? ctop + ry * 0.3 : cy;
+  let tr = symPoly([[cx - tw / 2, H], [cx + tw / 2, H], [cx + lean + tw * 0.18, top], [cx + lean - tw * 0.18, top]]);
+  if (o.shape !== 'cone') for (let i = 0; i < (o.branches ?? 4); i++) {
+    const yb = cyB - (cyB - cy) * (0.15 + rnd() * 0.7), s = i % 2 ? 1 : -1, ex = cx + s * rx * (0.3 + rnd() * 0.25), ey = yb - ry * (0.3 + rnd() * 0.3), bw = tw * 0.22;
+    tr += symPoly([[cx + lean * 0.5 - bw, yb + bw], [cx + lean * 0.5 + bw, yb - bw], [ex + bw * 0.25, ey], [ex - bw * 0.25, ey]]);
+  }
+  const fo = symFoliage(inside, [cx - rx * 1.05, ctop, cx + rx * 1.05, cyB], rnd, { clusters: o.clusters, leaf: o.leaf });
+  const s = P.stroked, sw = W(0.13);
+  return symPath(tr, P.trunk, s ? P.line : '', sw) + symPath(fo.base, P.e1, s ? P.line : '', sw) + (s ? '' : symPath(fo.dark, P.e2) + symPath(fo.lite, P.e3));
+}
+function symPalmE(P, W, rnd, o) {
+  const Wd = o.w, H = o.h, cx = Wd / 2 + (rnd() - 0.5) * 40, top = H * 0.2; let fr = '', ribs = '';
+  const tr = symPoly([[Wd / 2 - 16, H], [Wd / 2 + 16, H], [cx + 10, top], [cx - 10, top]]);
+  for (let i = 0; i < 11; i++) {
+    const a = -Math.PI / 2 + (i - 5) * 0.32 + (rnd() - 0.5) * 0.12, L = 240 + rnd() * 70, droop = 0.35 + Math.abs(i - 5) * 0.09, pts = [], back = [], rib = [];
+    for (let k = 0; k <= 12; k++) { const s = k / 12, ang = a + Math.sign(Math.cos(a) || 1) * droop * s * s * 2.2, x = cx + Math.cos(a) * L * s + Math.cos(ang) * 0, y = top + Math.sin(a) * L * s + droop * L * s * s * 1.1;
+      const w = 34 * Math.sin(Math.PI * Math.min(1, s * 1.05)) * (k % 2 ? 0.5 : 1); rib.push([x, y]); pts.push([x, y - w]); back.unshift([x, y + w * 0.35]); }
+    fr += symPoly(pts.concat(back)); ribs += symLine(rib);
+  }
+  const s = P.stroked;
+  return symPath(tr, P.trunk, s ? P.line : '', W(0.13)) + symPath(fr, P.e1, s ? P.line : '', W(0.13)) + symPath(ribs, '', s ? P.line : P.e2, W(0.13));
+}
+function symShrubE(P, W, rnd, o) {
+  const Wd = o.w, H = o.h, cx = Wd / 2, cy = H * 0.52, rx = Wd * 0.46, ry = H * 0.47;
+  const fo = symFoliage((x, y) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1 && y < H, [cx - rx, cy - ry, cx + rx, H], rnd, { clusters: 6, leaf: Wd / 26 });
+  const s = P.stroked;
+  return symPath(fo.base, P.e1, s ? P.line : '', W(0.13)) + (s ? '' : symPath(fo.dark, P.e2) + symPath(fo.lite, P.e3));
+}
+const SYM_TREES = {
+  alta: { w: 620, h: 1000, cw: 560, clear: 330, tw: 26, ph: 1 },
+  larga: { w: 860, h: 800, cw: 820, clear: 260, tw: 30, ph: 2 },
+  jovem: { w: 380, h: 600, cw: 340, clear: 200, tw: 16, ph: 0.5, clusters: 9 },
+  colunar: { w: 300, h: 900, cw: 270, clear: 160, tw: 18, ph: 0, shape: 'column', clusters: 10 },
+  conifera: { w: 440, h: 1000, cw: 420, clear: 120, tw: 22, ph: 0, shape: 'cone', clusters: 14 }
+};
+const SYM_VC = [
+  { id: 'arvore-c-alta', name: 'Árvore alta', dim: 10, h: true, gen: (P, W, rnd) => symSvg(620, 1000, symTreeE(P, W, rnd, SYM_TREES.alta)) },
+  { id: 'arvore-c-larga', name: 'Árvore de copa larga', dim: 8, h: true, gen: (P, W, rnd) => symSvg(860, 800, symTreeE(P, W, rnd, SYM_TREES.larga)) },
+  { id: 'arvore-c-jovem', name: 'Árvore jovem', dim: 6, h: true, gen: (P, W, rnd) => symSvg(380, 600, symTreeE(P, W, rnd, SYM_TREES.jovem)) },
+  { id: 'arvore-c-colunar', name: 'Árvore colunar', dim: 9, h: true, gen: (P, W, rnd) => symSvg(300, 900, symTreeE(P, W, rnd, SYM_TREES.colunar)) },
+  { id: 'conifera-c', name: 'Conífera', dim: 10, h: true, gen: (P, W, rnd) => symSvg(440, 1000, symTreeE(P, W, rnd, SYM_TREES.conifera)) },
+  { id: 'palmeira-c', name: 'Palmeira', dim: 9, h: true, gen: (P, W, rnd) => symSvg(700, 900, symPalmE(P, W, rnd, { w: 700, h: 900 })) },
+  { id: 'arbusto-c', name: 'Arbusto', dim: 1.5, h: true, gen: (P, W, rnd) => symSvg(260, 150, symShrubE(P, W, rnd, { w: 260, h: 150 })) },
+  { id: 'par-c', name: 'Par de árvores', dim: 10, h: true, gen: (P, W, rnd) => {
+      const a = symTreeE(P, W, rnd, SYM_TREES.alta), b = symTreeE(P, W, rnd, { ...SYM_TREES.jovem, w: 460, h: 760, cw: 420, clear: 300 });
+      return symSvg(1000, 1000, `<g transform="translate(0 0)">${a}</g><g transform="translate(500 240)">${b}</g>`);
+    } },
+  { id: 'renque-c', name: 'Renque de árvores', dim: 10, h: true, gen: (P, W, rnd) => {
+      let g = ''; const xs = [0, 330, 640, 960, 1260], hs = [880, 860, 1000, 900, 780];
+      xs.forEach((x, i) => { const h = hs[i], o = { w: 480, h, cw: 430, clear: h * 0.42, tw: 18, ph: i, clusters: 9 }; g += `<g transform="translate(${x} ${1000 - h})">${symTreeE(P, W, rnd, o)}</g>`; });
+      return symSvg(1740, 1000, g);
+    } },
+  { id: 'arvore-c-linha', name: 'Árvore em traço', dim: 8, h: true, gen: (P, W, rnd) => {
+      const pts = symJagged(300, 330, 270, rnd, { n: 40, depth: 0.12 }).map(([x, y]) => [x, 330 + (y - 330) * 1.05]);
+      const tr = symLine([[288, 800], [292, 520]]) + symLine([[312, 800], [306, 520]]) + symLine([[296, 600], [200, 430]]) + symLine([[304, 560], [400, 420]]);
+      return symSvg(600, 800, symPath(symPoly(pts), P.stroked ? '#ffffff' : P.light, P.line, W(0.25)) + symPath(tr, '', P.line, W(0.18)));
+    } }
+];
+
+/* ---------- mobiliário de lazer (dimensões reais) ---------- */
+const symRect = (x, y, w, h) => symPoly([[x, y], [x + w, y], [x + w, y + h], [x, y + h]]);
+const symCirc = (cx, cy, r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+/* cadeira em planta: assento 45×45 com encosto do lado de fora; (cx, cy) centro do assento; ang = direção para a mesa */
+function symChair(cx, cy, ang) {
+  const R = (x, y) => [cx + x * Math.cos(ang) - y * Math.sin(ang), cy + x * Math.sin(ang) + y * Math.cos(ang)];
+  return { seat: symPoly([R(-22, -22), R(22, -22), R(22, 22), R(-22, 22)]), back: symPoly([R(-26, -22), R(-20, -22), R(-20, 22), R(-26, 22)]) };
+}
+function symTable(P, W, w, h, top, chairs) {
+  let seats = '', backs = ''; chairs.forEach(([x, y, a]) => { const c = symChair(x, y, a); seats += c.seat; backs += c.back; });
+  const sw = W(0.18);
+  return symSvg(w, h, symPath(seats, P.furn, P.fline, sw) + symPath(backs, P.fshade, P.fline, sw) + symPath(top, P.furn, P.fline, W(0.25)));
+}
+function symLounger(x, y) { return { frame: symRect(x, y, 70, 195), back: symRect(x + 4, y + 4, 62, 58), seat: symRect(x + 4, y + 66, 62, 125) }; }
+const SYM_MOB = [
+  { id: 'guarda-sol-q', name: 'Guarda-sol quadrado', gen: (P, W) => {
+      const s = 250, c = 125; const tri = (a, b) => symPoly([[c, c], a, b]);
+      return symSvg(s, s, symPath(tri([0, 0], [s, 0]) + tri([s, s], [0, s]), P.furn, P.fline, W(0.18)) + symPath(tri([s, 0], [s, s]) + tri([0, s], [0, 0]), P.fshade, P.fline, W(0.18)) + symPath(symCirc(c, c, 5), P.fline));
+    } },
+  { id: 'guarda-sol-r', name: 'Guarda-sol redondo', gen: (P, W) => {
+      const c = 140, r = 135, n = 8; let a1 = '', a2 = '';
+      for (let i = 0; i < n; i++) { const t0 = i * 2 * Math.PI / n, t1 = (i + 1) * 2 * Math.PI / n, p = symPoly([[c, c], [c + Math.cos(t0) * r, c + Math.sin(t0) * r], [c + Math.cos(t1) * r, c + Math.sin(t1) * r]]); if (i % 2) a2 += p; else a1 += p; }
+      return symSvg(280, 280, symPath(a1, P.furn, P.fline, W(0.18)) + symPath(a2, P.fshade, P.fline, W(0.18)) + symPath(symCirc(c, c, 5), P.fline));
+    } },
+  { id: 'espreguicadeira', name: 'Espreguiçadeira', gen: (P, W) => { const l = symLounger(0, 0);
+      return symSvg(70, 195, symPath(l.frame, P.furn, P.fline, W(0.25)) + symPath(l.back + l.seat, P.furn, P.fline, W(0.13))); } },
+  { id: 'espreguicadeira-dupla', name: 'Par de espreguiçadeiras', gen: (P, W) => { const a = symLounger(0, 0), b = symLounger(120, 0);
+      return symSvg(190, 195, symPath(a.frame + b.frame, P.furn, P.fline, W(0.25)) + symPath(a.back + a.seat + b.back + b.seat, P.furn, P.fline, W(0.13)) + symPath(symRect(77, 10, 36, 36), P.fshade, P.fline, W(0.18))); } },
+  { id: 'espreguicadeira-sol', name: 'Espreguiçadeiras com guarda-sol', gen: (P, W) => { const a = symLounger(0, 40), b = symLounger(170, 40), c = 120, r = 75; let u1 = '', u2 = '';
+      for (let i = 0; i < 8; i++) { const t0 = i * Math.PI / 4, t1 = (i + 1) * Math.PI / 4, p = symPoly([[c, c], [c + Math.cos(t0) * r, c + Math.sin(t0) * r], [c + Math.cos(t1) * r, c + Math.sin(t1) * r]]); if (i % 2) u2 += p; else u1 += p; }
+      return symSvg(240, 235, symPath(a.frame + b.frame, P.furn, P.fline, W(0.25)) + symPath(a.back + a.seat + b.back + b.seat, P.furn, P.fline, W(0.13)) + symPath(u1, P.furn, P.fline, W(0.18)) + symPath(u2, P.fshade, P.fline, W(0.18))); } },
+  { id: 'mesa-r-2', name: 'Mesa redonda · 2 lugares', gen: (P, W) => symTable(P, W, 170, 70, symCirc(85, 35, 35), [[22, 35, 0], [148, 35, Math.PI]]) },
+  { id: 'mesa-r-4', name: 'Mesa redonda · 4 lugares', gen: (P, W) => symTable(P, W, 190, 190, symCirc(95, 95, 45), [[22, 95, 0], [168, 95, Math.PI], [95, 22, Math.PI / 2], [95, 168, -Math.PI / 2]]) },
+  { id: 'mesa-q-2', name: 'Mesa quadrada · 2 lugares', gen: (P, W) => symTable(P, W, 170, 70, symRect(50, 0, 70, 70), [[22, 35, 0], [148, 35, Math.PI]]) },
+  { id: 'mesa-q-4', name: 'Mesa quadrada · 4 lugares', gen: (P, W) => symTable(P, W, 180, 180, symRect(50, 50, 80, 80), [[22, 90, 0], [158, 90, Math.PI], [90, 22, Math.PI / 2], [90, 158, -Math.PI / 2]]) },
+  { id: 'mesa-ret-6', name: 'Mesa retangular · 6 lugares', gen: (P, W) => symTable(P, W, 236, 190, symRect(48, 50, 140, 90), [[23, 95, 0], [213, 95, Math.PI], [78, 22, Math.PI / 2], [158, 22, Math.PI / 2], [78, 168, -Math.PI / 2], [158, 168, -Math.PI / 2]]) }
+];
+const SYM_GROUPS = [['veg-p', 'Vegetação em planta', SYM_VP], ['veg-c', 'Vegetação em corte / elevação', SYM_VC], ['mob', 'Mobiliário de lazer em planta', SYM_MOB]];
+const SYM_BY_ID = {}; SYM_GROUPS.forEach(([g, , list]) => list.forEach(d => { d.grp = g; SYM_BY_ID[d.id] = d; }));
+const symSeed = id => [...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+function symBuild(d, pal, thumb, seed) {
+  const P = SYM_PALS[pal] || SYM_PALS.verde, rnd = hatchRng(seed == null ? symSeed(d.id) : seed);
+  let W = mm => mm;
+  if (thumb) { const m = d.gen(P, x => x, hatchRng(1)).match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), D = m ? Math.max(+m[1], +m[2]) : 600; W = mm => symN(Math.max(mm, 0.18) * 5 * D / 48); }
+  return d.gen(P, W, rnd);
+}
+/* miniaturas */
+function renderSymbols() {
+  const pal = $('#sy-pal').value, wrap = $('#sy-lists'); wrap.innerHTML = '';
+  SYM_GROUPS.forEach(([g, label, list]) => {
+    const h = document.createElement('h3'); h.className = 'sym-h'; h.textContent = label; h.id = 'sy-h-' + g; wrap.appendChild(h);
+    const grid = document.createElement('div'); grid.className = 'pict-grid'; grid.setAttribute('role', 'group'); grid.setAttribute('aria-labelledby', h.id);
+    list.forEach(d => {
+      const b = document.createElement('button'); b.className = 'pict-tile symb-tile'; b.title = d.name + (d.dim ? ` (${String(d.dim).replace('.', ',')} m)` : ''); b.draggable = true;
+      b.setAttribute('aria-label', `Inserir símbolo: ${d.name}`);
+      b.innerHTML = `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(symBuild(d, pal, true))}"><span>${escapeHtml(d.name)}</span>`;
+      b.onclick = () => insertSymbol(d.id);
+      b.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-kv-sym', d.id); e.dataTransfer.effectAllowed = 'copy'; });
+      grid.appendChild(b);
+    });
+    wrap.appendChild(grid);
+  });
+}
+/* inserção na escala: da imagem georreferenciada ou da folha no ponto; senão, a escala de referência do painel */
+function insertSymbol(id, point) {
+  const d = SYM_BY_ID[id]; if (!d) return Promise.resolve(null);
+  const c = point || viewCenter(), sc = metersPerPtAt(c);
+  const refN = clamp(parseFloat($('#sy-scale').value) || 200, 1, 100000), mpp = sc ? sc.mpp : refN * 0.0254 / 72;
+  const userM = parseFloat(String($('#sy-size').value).replace(',', '.'));
+  const vary = $('#sy-vary').checked && d.grp !== 'mob';
+  const svg = symBuild(d, $('#sy-pal').value, false, vary ? (Math.random() * 4294967296) >>> 0 : null);
+  const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/), vw = +m[1], vh = +m[2];
+  /* fator: cm do desenho → pt da folha; vegetação pode ter a dimensão trocada (diâmetro da copa ou altura) */
+  let k = 0.01 / mpp;
+  if (d.dim && userM > 0 && d.grp !== 'mob') k *= userM / d.dim;
+  if (d.dim && d.grp === 'veg-p') k *= d.dim * 100 / Math.max(vw, vh);           // planta: desenho nominal ocupa o diâmetro da copa
+  if (d.dim && d.grp === 'veg-c') k *= d.dim * 100 / vh;                         // corte: a altura do desenho é a altura da árvore
+  return new Promise(res => fabric.loadSVGFromString(svg, (objs, opts) => {
+    objs = (objs || []).filter(o => o && !((!o.fill || o.fill === 'none') && (!o.stroke || o.stroke === 'none')));
+    if (!objs.length) { toast('Símbolo sem traçado reconhecível.', true); res(null); return; }
+    /* traços em mm no papel: espessura fixa ao redimensionar (como os demais elementos) */
+    objs.forEach(o => { if (o.stroke && o.stroke !== 'none' && o.strokeWidth > 0) o.set({ strokeWidth: mm2pt(o.strokeWidth), strokeUniform: true, kvDash: 'solid' }); else o.set({ strokeWidth: 0, strokeUniform: true }); });
+    const g = objs.length === 1 ? objs[0] : fabric.util.groupSVGElements(objs, opts);
+    g.set({ scaleX: (g.scaleX || 1) * k, scaleY: (g.scaleY || 1) * k });
+    g.setPositionByOrigin(new fabric.Point(c.x, c.y), 'center', 'center');
+    g.kvSvg = true; g.kvName = d.name;
+    addUser(g, 'Símbolo', true);
+    $('#sy-status').textContent = `“${d.name}” inserido em ${sc ? sc.label : '1:' + refN.toLocaleString('pt-BR') + ' (escala de referência do painel)'}.`;
+    res(g);
+  }));
+}
+$('#sy-pal').addEventListener('change', renderSymbols);
 
 /* Cores de grupos / SVG / ícones: troca cada cor presente por outra */
 function colorKey(c) { if (!c || typeof c !== 'string' || c === 'none' || c === 'transparent') return null; try { const k = new fabric.Color(c); return k.getAlpha() === 0 ? null : '#' + k.toHex().toLowerCase(); } catch (e) { return null; } }
@@ -9041,38 +9345,66 @@ function axoSnapPts(o) {
   const M = o.calcTransformMatrix(), key = M.map(v => v.toFixed(5)).join(',');
   if (o._axoSnap && o._axoSnap.key === key) return o._axoSnap.pts;
   if (!o._axoLocal) {
-    const inv = fabric.util.invertTransform(M), seen = new Set(), loc = [];
-    const add = sp => { const q = fabric.util.transformPoint(sp, inv), k = Math.round(q.x * 2) + ',' + Math.round(q.y * 2); if (!seen.has(k) && loc.length < 60000) { seen.add(k); loc.push(q); } };
-    const walkKids = list => list.forEach(ch => {
-      if (!ch.visible) return;
-      if (ch._objects) return walkKids(ch._objects);
+    /* Pontos de encaixe da vista: vértices e pontos médios de TODOS os elementos do desenho — caminhos, polígonos, polilinhas, linhas,
+       retângulos, elipses, imagens, textos — inclusive dentro de grupos dentro de grupos. Guardados no sistema local do grupo. */
+    const inv = fabric.util.invertTransform(M), seen = new Set(), loc = [], CAP = 150000, st = { path: 0, poly: 0, line: 0, box: 0, groups: 0, hidden: 0, other: 0, capped: false };
+    const add = sp => {
+      if (loc.length >= CAP) { st.capped = true; return; }
+      const k = Math.round(sp.x * 3) + ',' + Math.round(sp.y * 3);   // junta pontos a menos de ~0,3 pt (independe da unidade do SVG)
+      if (seen.has(k)) return; seen.add(k); loc.push(fabric.util.transformPoint(sp, inv));
+    };
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const walk = list => list.forEach(ch => {
+      if (!ch) return;
+      if (ch.visible === false) { st.hidden++; return; }
+      if (ch._objects) { st.groups++; walk(ch._objects); return; }
       const CM = ch.calcTransformMatrix();
-      if (ch.points && ch.points.length) {   // polígonos e polilinhas
-        const off = ch.pathOffset || { x: 0, y: 0 }, P = ch.points.map(p => fabric.util.transformPoint({ x: p.x - off.x, y: p.y - off.y }, CM));
-        P.forEach((q, i) => { add(q); const n = P[(i + 1) % P.length]; if (i < P.length - 1 || ch.type === 'polygon') add({ x: (q.x + n.x) / 2, y: (q.y + n.y) / 2 }); });
-        return;
-      }
-      if (ch.type === 'line') { const l = ch.calcLinePoints(), a = fabric.util.transformPoint({ x: l.x1, y: l.y1 }, CM), b = fabric.util.transformPoint({ x: l.x2, y: l.y2 }, CM); add(a); add(b); add({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }); return; }
-      if (ch.type === 'rect') { const w = ch.width / 2, h = ch.height / 2; [[-w, -h], [w, -h], [w, h], [-w, h], [0, -h], [w, 0], [0, h], [-w, 0]].forEach(([x, y]) => add(fabric.util.transformPoint({ x, y }, CM))); return; }
+      if (ch.path) {
+        st.path++;
+        const off = ch.pathOffset || { x: 0, y: 0 }, T = (x, y) => fabric.util.transformPoint({ x: x - off.x, y: y - off.y }, CM);
+        let start = null, prev = null;
+        ch.path.forEach(cmd => {
+          const c0 = cmd[0];
+          if (c0 === 'Z' || c0 === 'z') { if (prev && start) add(T((prev.x + start.x) / 2, (prev.y + start.y) / 2)); prev = start; return; }
+          if (cmd.length < 3) return; const p = { x: cmd[cmd.length - 2], y: cmd[cmd.length - 1] };
+          add(T(p.x, p.y)); if (c0 === 'M') start = p; else if (prev && (c0 === 'L' || c0 === 'l')) add(T((prev.x + p.x) / 2, (prev.y + p.y) / 2));
+          prev = p;
+        });
+      } else if (ch.points && ch.points.length) {
+        st.poly++;
+        const off = ch.pathOffset || { x: 0, y: 0 }, P = ch.points.map(q => fabric.util.transformPoint({ x: q.x - off.x, y: q.y - off.y }, CM));
+        P.forEach((q, i) => { add(q); if (i < P.length - 1 || ch.type === 'polygon') add(mid(q, P[(i + 1) % P.length])); });
+      } else if (ch.type === 'line') {
+        st.line++;
+        const l = ch.calcLinePoints(), a = fabric.util.transformPoint({ x: l.x1, y: l.y1 }, CM), b = fabric.util.transformPoint({ x: l.x2, y: l.y2 }, CM); add(a); add(b); add(mid(a, b));
+      } else if (['rect', 'image', 'ellipse', 'circle', 'triangle', 'text', 'textbox', 'i-text'].includes(ch.type)) {
+        st.box++;
+        const w = ch.width / 2, h = ch.height / 2;
+        [[-w, -h], [w, -h], [w, h], [-w, h], [0, -h], [w, 0], [0, h], [-w, 0], [0, 0]].forEach(([x, y]) => add(fabric.util.transformPoint({ x, y }, CM)));
+      } else st.other++;
     });
-    walkKids((o.getObjects ? o.getObjects() : []).filter(ch => !ch.path));
-    (o.getObjects ? o.getObjects() : []).forEach(ch => {
-      if (!ch.path || !ch.visible) return;
-      const CM = ch.calcTransformMatrix(), off = ch.pathOffset || { x: 0, y: 0 }, T = (x, y) => fabric.util.transformPoint({ x: x - off.x, y: y - off.y }, CM);
-      let start = null, prev = null;
-      ch.path.forEach(cmd => {
-        const c0 = cmd[0];
-        if (c0 === 'Z' || c0 === 'z') { if (prev && start) add(T((prev.x + start.x) / 2, (prev.y + start.y) / 2)); prev = start; return; }
-        if (cmd.length < 3) return; const p = { x: cmd[cmd.length - 2], y: cmd[cmd.length - 1] };
-        add(T(p.x, p.y)); if (c0 === 'M') start = p; else if (prev && (c0 === 'L' || c0 === 'l')) add(T((prev.x + p.x) / 2, (prev.y + p.y) / 2));
-        prev = p;
-      });
-    });
-    o._axoLocal = loc;
+    walk(o.getObjects ? o.getObjects() : []);
+    o._axoLocal = loc; o._axoStats = { ...st, points: loc.length };
   }
   const pts = o._axoLocal.map(q => fabric.util.transformPoint(q, M)); o._axoSnap = { key, pts }; return pts;
 }
+/* relatório de encaixe de uma vista (para conferir por que algo não encaixa) */
+function axoSnapReport(o) {
+  const L = [];
+  L.push(`Versão: ${(document.body.innerText.match(/Beta - V\d+/) || ['?'])[0]} · navegador: ${navigator.userAgent.slice(0, 90)}`);
+  L.push(`Encaixe em objetos: ${doc.snapObj ? 'LIGADO' : 'DESLIGADO'} · grade: ${doc.grid.snap ? 'ligada' : 'desligada'} · zoom ${(canvas.getZoom() * 100).toFixed(0)}% · guias: ${doc.guides.length}`);
+  L.push(`Vista: ${(o.kvAxo && o.kvAxo.name) || '?'} · tipo ${o.type} · elementos no 1º nível: ${(o.getObjects ? o.getObjects().length : 0)} · escala ${o.scaleX.toFixed(4)}`);
+  o._axoLocal = null; o._axoSnap = null; const t0 = performance.now(), P = axoSnapPts(o), S = o._axoStats || {};
+  L.push(`Pontos de encaixe: ${P.length}${S.capped ? ' (LIMITE ATINGIDO — parte do desenho ficou de fora)' : ''} · calculados em ${(performance.now() - t0).toFixed(0)} ms`);
+  L.push(`Elementos lidos: caminhos ${S.path || 0}, polígonos/polilinhas ${S.poly || 0}, linhas ${S.line || 0}, caixas/imagens/textos ${S.box || 0}, grupos internos ${S.groups || 0}, ocultos ${S.hidden || 0}, outros (não lidos) ${S.other || 0}`);
+  const b = o.getBoundingRect(true, true); L.push(`Janela da vista (pt): x ${b.left.toFixed(1)} a ${(b.left + b.width).toFixed(1)} · y ${b.top.toFixed(1)} a ${(b.top + b.height).toFixed(1)}`);
+  if (P.length) { const xs = P.map(q => q.x), ys = P.map(q => q.y); L.push(`Pontos cobrem: x ${Math.min(...xs).toFixed(1)} a ${Math.max(...xs).toFixed(1)} · y ${Math.min(...ys).toFixed(1)} a ${Math.max(...ys).toFixed(1)}`); }
+  const types = {}; const cnt = list => (list || []).forEach(c => { types[c.type] = (types[c.type] || 0) + 1; if (c._objects) cnt(c._objects); }); cnt(o.getObjects ? o.getObjects() : []);
+  L.push('Tipos no desenho: ' + Object.entries(types).map(([k, v]) => `${k} ${v}`).join(', '));
+  return L.join('\n');
+}
 /* painel do objeto */
+$('#axo-snap-diag').onclick = async () => { const a = canvas.getActiveObject(); if (!a || !a.kvAxo) return; const t = axoSnapReport(a), out = $('#axo-snap-out'); out.hidden = false; out.textContent = t; try { await navigator.clipboard.writeText(t); toast('Diagnóstico copiado — cole na conversa.'); } catch (e) {} };
 function refreshAxoPanel() {
   const a = canvas.getActiveObject(), on = !!(a && a.kvAxo && a.kvAxo.id && canvas.getActiveObjects().length === 1);
   show('#sec-axo', on); if (!on) return;
