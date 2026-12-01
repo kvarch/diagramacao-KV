@@ -961,8 +961,9 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
         <label class="check"><input type="checkbox" id="gr-show"> Mostrar grade</label>
         <label class="check"><input type="checkbox" id="gr-snap"> Encaixar na grade</label>
         <label class="check"><input type="checkbox" id="ob-snap"> Encaixar em objetos, vértices, guias e folhas</label>
+        <div class="field"><label for="ob-snap-px">Força do ímã (px na tela)</label><input type="number" id="ob-snap-px" min="4" max="40" step="2" value="14"></div>
         <div class="field"><label for="gr-size">Espaçamento da grade (mm)</label><input type="number" id="gr-size" min="1" max="200" step="1"></div>
-        <p class="hint">Arraste a partir das réguas para criar guias; arraste de volta à régua para remover. Alt desativa o encaixe temporariamente.</p>
+        <p class="hint">Arraste a partir das réguas para criar guias; arraste de volta à régua para remover. Ao arrastar um elemento, linhas guias provisórias mostram os alinhamentos próximos (tracejadas) e o encaixe (cheias). Alt desativa o encaixe temporariamente.</p>
         <button class="btn block" id="gd-clear">Limpar guias</button>
       </section>
     </div>
@@ -1051,7 +1052,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
         <div id="sy-lists"></div>
       </section>
       <section class="section" id="sec-dist" hidden>
-        <h2>Distribuir vegetação</h2>
+        <h2>Distribuir símbolos</h2>
         <div class="seg" role="group" aria-label="Forma de distribuir" style="display:flex;margin-bottom:12px">
           <button class="btn" id="dt-line" aria-pressed="true" style="flex:1">Em linha</button>
           <button class="btn" id="dt-area" aria-pressed="false" style="flex:1">Em área</button>
@@ -1072,7 +1073,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
           <div class="field"><label for="dt-sv">Variação de tamanho ± (%)</label><input type="number" id="dt-sv" value="20" min="0" max="90" step="5"></div>
           <div class="field"><label for="dt-cv">Variação de cor (%)</label><input type="number" id="dt-cv" value="25" min="0" max="100" step="5"></div>
         </div>
-        <label class="check"><input type="checkbox" id="dt-rot" checked> Rotação aleatória (planta; copas com sombra não giram)</label>
+        <label class="check"><input type="checkbox" id="dt-rot" checked> Rotação aleatória (planta e mobiliário; copas com sombra não giram)</label>
         <label class="check"><input type="checkbox" id="dt-del"> Apagar a linha ou forma guia depois</label>
         <div class="btn-grid" style="margin-top:4px">
           <button class="btn primary" id="dt-go">Distribuir</button>
@@ -1230,7 +1231,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V109 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V110 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1291,7 +1292,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V109 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V110 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -2086,15 +2087,41 @@ function drawGuides(ctx) {
 function drawSnapLines(ctx) {
   if (!snapLines.length) return;
   const v = canvas.viewportTransform, z = v[0];
-  ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = '#ff5632'; ctx.setLineDash([4, 3]);
+  ctx.save();
   snapLines.forEach(g => {
+    const hint = !!g.hint, vert = g.o === 'v', P = Math.round(g.p * (vert ? z : z) + (vert ? v[4] : v[5])) + 0.5;
+    ctx.strokeStyle = '#ff2d78'; ctx.fillStyle = '#ff2d78'; ctx.globalAlpha = hint ? 0.5 : 1; ctx.lineWidth = hint ? 1 : 1.5; ctx.setLineDash(hint ? [5, 4] : (g.span ? [] : [4, 3]));
+    let a, b;
+    if (g.span) { a = Math.round(g.span[0] * z + (vert ? v[5] : v[4])) - 10; b = Math.round(g.span[1] * z + (vert ? v[5] : v[4])) + 10; }
+    else { a = 0; b = vert ? canvas.height : canvas.width; }
     ctx.beginPath();
-    if (g.o === 'v') { const X = Math.round(g.p * z + v[4]) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, canvas.height); }
-    else { const Y = Math.round(g.p * z + v[5]) + 0.5; ctx.moveTo(0, Y); ctx.lineTo(canvas.width, Y); }
+    if (vert) { ctx.moveTo(P, a); ctx.lineTo(P, b); } else { ctx.moveTo(a, P); ctx.lineTo(b, P); }
     ctx.stroke();
+    if (!hint && g.span) { ctx.setLineDash([]); [a + 10, b - 10].forEach(q => { if (vert) ctx.fillRect(P - 3, q - 3, 6, 6); else ctx.fillRect(q - 3, P - 3, 6, 6); }); }
   });
   ctx.restore();
 }
+/* trecho da guia entre o elemento arrastado e os elementos alinhados a ela (null = guia de folha/margem: linha inteira) */
+function snapSpan(orient, p, br, rects) {
+  const vert = orient === 'v'; let a = vert ? br.top : br.left, b = vert ? br.top + br.height : br.left + br.width, hit = false;
+  (rects || []).forEach(r => {
+    const lo = vert ? r.l : r.t, hi = vert ? r.r : r.b;
+    if ([lo, (lo + hi) / 2, hi].some(q => Math.abs(q - p) < 0.6)) { hit = true; a = Math.min(a, vert ? r.t : r.l); b = Math.max(b, vert ? r.b : r.r); }
+  });
+  return hit ? [a, b] : null;
+}
+/* escolhe o alvo mais próximo; mantém o anterior (ímã “pegajoso”) até o cursor se afastar 1,6× o raio */
+function pickSnap(targets, vals, th, prev) {
+  let best = null;
+  targets.forEach(t => vals.forEach((x, i) => { const d = t - x, sc = Math.abs(d) + (i === 1 ? th * 0.2 : 0); if (Math.abs(d) < th && (!best || sc < best.s)) best = { d, t, s: sc }; }));
+  if (prev != null) { let pb = null; vals.forEach(x => { const d = prev - x; if (Math.abs(d) < th * 1.6 && (!pb || Math.abs(d) < Math.abs(pb.d))) pb = { d, t: prev, s: Math.abs(d) }; }); if (pb && (!best || best.t === prev || Math.abs(best.d) > th * 0.3)) best = pb; }
+  return best;
+}
+function snapHints(targets, vals, th, skip) {
+  const m = new Map(); targets.forEach(t => { if (skip != null && Math.abs(t - skip) < 0.5) return; vals.forEach(x => { const d = Math.abs(t - x); if (d < th * 2.6) { const k = Math.round(t * 2); if (!m.has(k) || m.get(k).d > d) m.set(k, { t, d }); } }); });
+  return [...m.values()].sort((a, b) => a.d - b.d).slice(0, 2).map(h => h.t);
+}
+const snapStrength = () => clamp(+doc.snapPx || 14, 4, 40);
 
 /* Réguas: origem no canto superior esquerdo da folha ativa */
 const rulerH = $('#ruler-h'), rulerV = $('#ruler-v');
@@ -2245,12 +2272,13 @@ function visualRect(o) {
   return o.getBoundingRect(true, true);
 }
 function buildSnapCache(exclude) {
-  const ex = new Set(exclude || []), xs = [], ys = [], pts = [];
+  const ex = new Set(exclude || []), xs = [], ys = [], pts = [], rects = [];
   const inSel = new Set(canvas.getActiveObject() && canvas.getActiveObject().type === 'activeSelection' ? canvas.getActiveObject().getObjects() : []);
   userObjects().forEach(o => {
     if (ex.has(o) || !o.visible || (o.group && !inSel.has(o))) return;
     const br = visualRect(o);
     xs.push(br.left, br.left + br.width / 2, br.left + br.width); ys.push(br.top, br.top + br.height / 2, br.top + br.height);
+    rects.push({ l: br.left, t: br.top, r: br.left + br.width, b: br.top + br.height });
     /* texto: além das letras, valem também as bordas da caixa de texto (o retângulo que aparece ao selecionar) */
     if (o.type === 'kvtext') {
       const M = o.calcTransformMatrix(), w = o.width / 2, h = o.height / 2;
@@ -2272,7 +2300,7 @@ function buildSnapCache(exclude) {
     safeRectsOf(P()[i], r).forEach(q => { xs.push(q.x, q.x + q.w); ys.push(q.y, q.y + q.h); [[q.x, q.y], [q.x + q.w, q.y], [q.x, q.y + q.h], [q.x + q.w, q.y + q.h]].forEach(c => pts.push({ x: c[0], y: c[1] })); });
   });
   doc.guides.forEach(g => { if (g.o !== 'a') (g.o === 'v' ? xs : ys).push(g.p); });
-  return { xs, ys, pts };
+  return { xs, ys, pts, rects };
 }
 let drawCache = null, moveCache = null, snapSelf = null;
 const invalidateSnap = () => { drawCache = null; };
@@ -2303,6 +2331,7 @@ function snapPoint(p, e, extraPts) {
 canvas.on('before:transform', e => {
   const t = e.transform && e.transform.target; if (!t) return;
   moveCache = buildSnapCache(t.type === 'activeSelection' ? t.getObjects() : [t]);
+  t.__snapX = t.__snapY = null;
 });
 /* Encaixe ao redimensionar: a borda que está sendo arrastada encaixa em bordas, centros, guias, margens e folhas */
 /* Linha reta vertical/horizontal tem largura (ou altura) 0: esticar nesse eixo gerava escalas absurdas (ex.: 10^20) */
@@ -2323,7 +2352,7 @@ canvas.on('object:scaling', opt => {
   if (Math.abs(((o.angle % 360) + 360) % 360) > 0.5 && Math.abs(((o.angle % 360) + 360) % 360 - 360) > 0.5) return;   // só sem rotação
   if (!moveCache) moveCache = buildSnapCache(o.type === 'activeSelection' ? o.getObjects() : [o]);
   const c = t.corner, L = c.includes('l'), R = c.includes('r'), T = c.includes('t'), B = c.includes('b');
-  const br = o.getBoundingRect(true, true), th = 8 / canvas.getZoom();
+  const br = o.getBoundingRect(true, true), th = snapStrength() / canvas.getZoom();
   const near = (list, v) => { let best = null; list.forEach(p => { const d = p - v; if (Math.abs(d) < th && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, p }; }); return best; };
   const sx = (L || R) ? near(moveCache.xs, R ? br.left + br.width : br.left) : null;
   const sy = (T || B) ? near(moveCache.ys, B ? br.top + br.height : br.top) : null;
@@ -2349,13 +2378,14 @@ canvas.on('object:moving', opt => {
   if (typeof guardDrag === 'function' && guardDrag(opt)) return;
   if (e && e.altKey) return;
   if (!doc.snapObj && !doc.grid.snap) return;
-  const isAxo = !!(o.kvAxo && o.kvAxo.id), br = o.getBoundingRect(true, true), th = (isAxo ? 16 : 8) / canvas.getZoom();   // vistas da Axonometria: ímã mais forte
-  let dx = null, dy = null, tx = null, ty = null;
+  const isAxo = !!(o.kvAxo && o.kvAxo.id), br = o.getBoundingRect(true, true), th = (isAxo ? snapStrength() + 4 : snapStrength()) / canvas.getZoom();   // ímã (px na tela); vistas da Axonometria: mais forte
+  let dx = null, dy = null, tx = null, ty = null, hintX = [], hintY = [];
   if (doc.snapObj) {
     if (!moveCache) moveCache = buildSnapCache([o]);
     const xs = [br.left, br.left + br.width / 2, br.left + br.width], ys = [br.top, br.top + br.height / 2, br.top + br.height];
-    moveCache.xs.forEach(t => xs.forEach(x => { const d = t - x; if (Math.abs(d) < th && (dx === null || Math.abs(d) < Math.abs(dx))) { dx = d; tx = t; } }));
-    moveCache.ys.forEach(t => ys.forEach(y => { const d = t - y; if (Math.abs(d) < th && (dy === null || Math.abs(d) < Math.abs(dy))) { dy = d; ty = t; } }));
+    const px = pickSnap(moveCache.xs, xs, th, o.__snapX), py = pickSnap(moveCache.ys, ys, th, o.__snapY);
+    if (px) { dx = px.d; tx = px.t; } if (py) { dy = py.d; ty = py.t; }
+    hintX = snapHints(moveCache.xs, xs, th, px ? px.t : null); hintY = snapHints(moveCache.ys, ys, th, py ? py.t : null);
     if (isAxo && typeof axoSnapPts === 'function') {
       /* pontos do próprio desenho (cantos dos edifícios, arestas) também encaixam nas guias e nos outros elementos */
       if (!o.__axoDrag) { const P = axoSnapPts(o); const uq = vals => { const m = new Map(); vals.forEach(v => { const k = Math.round(v * 20); if (!m.has(k)) m.set(k, v); }); return [...m.values()].sort((a, b) => a - b); }; o.__axoDrag = { L: o.left, T: o.top, xs: uq(P.map(q => q.x)), ys: uq(P.map(q => q.y)) }; }
@@ -2372,9 +2402,13 @@ canvas.on('object:moving', opt => {
     if (dx === null) { const gx = r.x + Math.round((br.left - r.x) / s) * s; if (Math.abs(gx - br.left) < th) dx = gx - br.left; }
     if (dy === null) { const gy = r.y + Math.round((br.top - r.y) / s) * s; if (Math.abs(gy - br.top) < th) dy = gy - br.top; }
   }
-  if (tx !== null) snapLines.push({ o: 'v', p: tx });
-  if (ty !== null) snapLines.push({ o: 'h', p: ty });
+  o.__snapX = tx; o.__snapY = ty;
   if (dx || dy) { o.set({ left: o.left + (dx || 0), top: o.top + (dy || 0) }); o.setCoords(); }
+  const nb = (dx || dy) ? o.getBoundingRect(true, true) : br, R = moveCache && moveCache.rects;
+  hintX.forEach(p => snapLines.push({ o: 'v', p, hint: true, span: snapSpan('v', p, nb, R) }));
+  hintY.forEach(p => snapLines.push({ o: 'h', p, hint: true, span: snapSpan('h', p, nb, R) }));
+  if (tx !== null) snapLines.push({ o: 'v', p: tx, span: snapSpan('v', tx, nb, R) });
+  if (ty !== null) snapLines.push({ o: 'h', p: ty, span: snapSpan('h', ty, nb, R) });
 });
 
 /* ---------------- Moldura e selo (por folha) ---------------- */
@@ -5724,7 +5758,7 @@ function insertLibSymbol(id, point) {
 $('#sy-pal').addEventListener('change', renderSymbols);
 
 /* ---------------- Distribuir vegetação (V107): em linha ou em área, com sorteio de tipo, tamanho, cor, rotação e deslocamentos ---------------- */
-const isVegSym = d => !!d && d.dim && (d.grp === 'kv' || d.grp === 'veg-c');
+const isVegSym = d => !!d;   // V110: qualquer símbolo da biblioteca pode ser distribuído
 let distMode = 'line', distPick = new Set(), distLast = null;
 /* trajeto do elemento selecionado, em coordenadas da prancha: { pts, closed, mp } */
 function guidePath(o) {
@@ -5844,7 +5878,7 @@ function readDistUI() {
 }
 async function runDistribution(again) {
   const cfg = again && distLast ? { ...readDistUI(), mode: distLast.cfg.mode } : readDistUI();
-  if (!cfg.ids.length) { toast('Escolha pelo menos um símbolo de vegetação para sortear.', true); return; }
+  if (!cfg.ids.length) { toast('Escolha pelo menos um símbolo para sortear.', true); return; }
   let path = null, guide = null;
   if (again && distLast) { path = distLast.path; }
   else {
@@ -5865,7 +5899,7 @@ async function runDistribution(again) {
   for (const p of pts) {
     const d = SYM_BY_ID[cfg.ids[Math.floor(rnd() * cfg.ids.length)]];
     const sK = 1 + (rnd() * 2 - 1) * cfg.sv, col = cfg.cv > 0 ? [(rnd() * 2 - 1) * cfg.cv * 0.06, (rnd() * 2 - 1) * cfg.cv * 0.5, (rnd() * 2 - 1) * cfg.cv * 0.18] : null;
-    const g = await buildLibSymbol(d, mpp, { scaleK: sK, color: col, angle: cfg.rot && d.grp === 'kv' && !/sombra/.test(d.id) ? rnd() * 360 : 0,   /* copas com sombra não giram: a sombra mantém a direção */ seed: d.fixed ? null : (rnd() * 4294967296) >>> 0 });
+    const g = await buildLibSymbol(d, mpp, { scaleK: sK, color: col, angle: cfg.rot && (d.grp === 'kv' || d.grp === 'mob') && !/sombra/.test(d.id) ? rnd() * 360 : 0,   /* copas com sombra não giram: a sombra mantém a direção */ seed: d.fixed ? null : (rnd() * 4294967296) >>> 0 });
     if (!g) continue;
     /* corte: a base da árvore fica sobre o ponto; planta: o centro */
     g.setPositionByOrigin(new fabric.Point(p.x, p.y), 'center', d.grp === 'veg-c' ? 'bottom' : 'center');
@@ -8791,7 +8825,7 @@ function syncDocUI() {
   $$('[data-project]').forEach(el => setVal('#' + el.id, doc.project[el.dataset.project] ?? ''));
   { const allSheets = doc.sheets.concat(...(doc.pres || []).filter(p => p.id !== doc.presActive).map(p => p.sheets || [])), revs = [...new Set(allSheets.map(x => (x.stamp && x.stamp.rev) || ''))];
     if (document.activeElement !== $('#pj-rev')) { $('#pj-rev').value = revs.length === 1 ? revs[0] : ''; $('#pj-rev').placeholder = revs.length > 1 ? 'várias (' + revs.filter(Boolean).slice(0, 3).join(', ') + ')' : 'ex.: R01'; } }
-  $('#gr-show').checked = doc.grid.show; $('#gr-snap').checked = doc.grid.snap; $('#ob-snap').checked = doc.snapObj; setVal('#gr-size', doc.grid.size);
+  $('#gr-show').checked = doc.grid.show; $('#gr-snap').checked = doc.grid.snap; $('#ob-snap').checked = doc.snapObj; setVal('#ob-snap-px', snapStrength()); setVal('#gr-size', doc.grid.size);
   setPressed($('#cmd-grid'), doc.grid.show); setPressed($('#cmd-snap-grid'), doc.grid.snap); setPressed($('#cmd-snap-obj'), doc.snapObj);
   updateExportInfo();
 }
@@ -8831,6 +8865,7 @@ const setSnapObj = v => { doc.snapObj = v; syncDocUI(); invalidateSnap(); commit
 $('#gr-show').addEventListener('change', e => setGrid('show', e.target.checked));
 $('#gr-snap').addEventListener('change', e => setGrid('snap', e.target.checked));
 $('#ob-snap').addEventListener('change', e => setSnapObj(e.target.checked));
+$('#ob-snap-px').addEventListener('change', e => { doc.snapPx = clamp(parseFloat(e.target.value) || 14, 4, 40); setVal('#ob-snap-px', doc.snapPx); commit(); });
 $('#gr-size').addEventListener('change', e => setGrid('size', clamp(parseFloat(e.target.value) || 5, 1, 200)));
 $('#cmd-grid').onclick = () => setGrid('show', !doc.grid.show);
 $('#cmd-snap-grid').onclick = () => setGrid('snap', !doc.grid.snap);
