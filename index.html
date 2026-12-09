@@ -1231,7 +1231,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V110 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V111 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1292,7 +1292,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V110 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V111 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -1976,6 +1976,30 @@ const canvas = new fabric.Canvas('kv-canvas', {
   selectionColor: 'rgba(0,172,205,0.08)', selectionBorderColor: BRAND, selectionLineWidth: 1, backgroundColor: '',
   enableRetinaScaling: true, targetFindTolerance: 4, uniformScaling: true, imageSmoothingEnabled: true
 });
+/* ---------------- Shift + retângulo de seleção SOMA à seleção atual (V111) ----------------
+   Padrão do Fabric: o primeiro clique do retângulo em área vazia descarta a seleção e, ao soltar, vale só o novo retângulo.
+   Aqui, com Shift pressionado ao iniciar o retângulo, a seleção atual é guardada e unida ao que o novo retângulo pegar. */
+(() => {
+  const proto = fabric.Canvas.prototype, origClear = proto._shouldClearSelection, origGroup = proto._groupSelectedObjects;
+  proto._shouldClearSelection = function (e, target) {
+    this.__marqueeBase = null;
+    const startsMarquee = !target || (!target.selectable && !target.isEditing && target !== this._activeObject);   // mesmas condições em que o Fabric inicia o retângulo
+    if (startsMarquee && this.selection && this._activeObject && this._isSelectionKeyPressed(e) && !(e && e.altKey)) {
+      this.__marqueeBase = this.getActiveObjects().slice();
+      return false;
+    }
+    return origClear.call(this, e, target);
+  };
+  proto._groupSelectedObjects = function (e) {
+    const base = this.__marqueeBase; this.__marqueeBase = null;
+    if (!base || !base.length) return origGroup.call(this, e);
+    this._discardActiveObject(e);                                   // devolve cada objeto às coordenadas da prancha antes de medir o retângulo
+    const set = new Set(base.concat(this._collectObjects(e)));
+    const list = this._objects.filter(o => set.has(o));            // ordem de empilhamento preservada
+    if (list.length === 1) this.setActiveObject(list[0], e);
+    else if (list.length > 1) this.setActiveObject(new fabric.ActiveSelection(list, { canvas: this }), e);
+  };
+})();
 let exporting = false, exportTransparent = false, restoring = false;
 const theme = { pasteTpl: '#e1e0ff', paste: '#e8e8e8', edge: '#747878', label: '#444', rulerBg: '#fff', rulerFg: '#444', rulerTick: '#747878', rulerSheet: '#f3f3f3', key: '' };
 const userObjects = () => canvas.getObjects().filter(o => !o.kvRole && !o.kvTemp);
