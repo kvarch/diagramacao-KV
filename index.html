@@ -1231,7 +1231,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V112 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V113 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1292,7 +1292,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V112 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V113 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -2000,20 +2000,30 @@ const canvas = new fabric.Canvas('kv-canvas', {
     else if (list.length > 1) this.setActiveObject(new fabric.ActiveSelection(list, { canvas: this }), e);
   };
 })();
-/* ---------------- Zoom leve nas vistas da Axonometria (V112) ----------------
-   Cada passo de zoom invalida o cache da vista e o Fabric redesenha TODOS os elementos (sombras translúcidas, milhares de
-   traçados). Enquanto o zoom está mudando, a imagem em cache é só esticada (rápido); a nitidez volta ~0,2 s depois de parar. */
+/* ---------------- Zoom leve (V113) ----------------
+   Cada passo de zoom invalida o cache de TODOS os desenhos com cache (vistas da Axonometria, árvores e demais símbolos,
+   SVGs) e o Fabric redesenha cada traçado de novo — com dezenas de árvores ou uma vista com sombra, cada passo levava
+   centenas de ms. Agora: enquanto o zoom muda, as imagens em cache são só esticadas; ~0,2 s depois de parar a nitidez volta,
+   aos poucos (no máximo ~24 ms de redesenho por quadro), sem travar a tela. */
 (function () {
-  const orig = fabric.Group.prototype.isCacheDirty, LAG = 200;
-  fabric.Group.prototype.isCacheDirty = function (skipCanvas) {
+  fabric.minCacheSideLimit = 32;   // padrão 256: símbolos pequenos copiavam um quadro 256×256 quase vazio a cada quadro
+  const orig = fabric.Object.prototype.isCacheDirty, LAG = 200, BUDGET = 24;
+  let frameT = 0, more = false;
+  canvas.on('before:render', () => { frameT = performance.now(); });
+  canvas.on('after:render', ({ ctx } = {}) => { if (ctx && more) { more = false; setTimeout(() => canvas.requestRenderAll(), 16); } });
+  fabric.Object.prototype.isCacheDirty = function (skipCanvas) {
     const cv = this.canvas;
-    if (this.kvAxo && cv && this._cacheCanvas && !this.dirty && !skipCanvas && !(typeof exporting !== 'undefined' && exporting)) {
+    if (cv === canvas && this._cacheCanvas && !this.dirty && !skipCanvas && !(typeof exporting !== 'undefined' && exporting)) {
       const z = cv.getZoom(), now = performance.now();
       if (cv.__kvZ !== z) {
         cv.__kvZ = z; cv.__kvZT = now;
         clearTimeout(cv.__kvZTimer); cv.__kvZTimer = setTimeout(() => cv.requestRenderAll(), LAG + 30);
       }
-      if (now - cv.__kvZT < LAG) return false;
+      if (this.__kvZ0 !== z) {
+        if (now - cv.__kvZT < LAG) return false;                    // zoom em andamento: estica a imagem atual
+        if (now - frameT > BUDGET) { more = true; return false; }   // orçamento do quadro esgotado: refina no próximo
+      }
+      this.__kvZ0 = z;
     }
     return orig.call(this, skipCanvas);
   };
