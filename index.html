@@ -1231,7 +1231,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V111 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V112 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1292,7 +1292,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V111 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V112 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -1998,6 +1998,24 @@ const canvas = new fabric.Canvas('kv-canvas', {
     const list = this._objects.filter(o => set.has(o));            // ordem de empilhamento preservada
     if (list.length === 1) this.setActiveObject(list[0], e);
     else if (list.length > 1) this.setActiveObject(new fabric.ActiveSelection(list, { canvas: this }), e);
+  };
+})();
+/* ---------------- Zoom leve nas vistas da Axonometria (V112) ----------------
+   Cada passo de zoom invalida o cache da vista e o Fabric redesenha TODOS os elementos (sombras translúcidas, milhares de
+   traçados). Enquanto o zoom está mudando, a imagem em cache é só esticada (rápido); a nitidez volta ~0,2 s depois de parar. */
+(function () {
+  const orig = fabric.Group.prototype.isCacheDirty, LAG = 200;
+  fabric.Group.prototype.isCacheDirty = function (skipCanvas) {
+    const cv = this.canvas;
+    if (this.kvAxo && cv && this._cacheCanvas && !this.dirty && !skipCanvas && !(typeof exporting !== 'undefined' && exporting)) {
+      const z = cv.getZoom(), now = performance.now();
+      if (cv.__kvZ !== z) {
+        cv.__kvZ = z; cv.__kvZT = now;
+        clearTimeout(cv.__kvZTimer); cv.__kvZTimer = setTimeout(() => cv.requestRenderAll(), LAG + 30);
+      }
+      if (now - cv.__kvZT < LAG) return false;
+    }
+    return orig.call(this, skipCanvas);
   };
 })();
 let exporting = false, exportTransparent = false, restoring = false;
