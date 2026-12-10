@@ -1231,7 +1231,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V113 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V114 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1292,7 +1292,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V113 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V114 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -1537,6 +1537,8 @@ const sheetOf = o => sheetAt(absCenter(o));
 const sheetLabel = (s, i) => (s && s.name) || `${doc.templates && doc.templates.includes(s) ? 'Modelo' : 'Folha'} ${(i ?? sheetIndex(s.id)) + 1}`;
 const isLk = o => !!(o.kvEffLocked ?? o.kvLocked);
 const isPoly = o => !!o && ['polyline', 'polygon', 'kvpolyline', 'kvcurve'].includes(o.type);
+const isBoolPath = o => !!o && o.type === 'path' && Array.isArray(o.kvBool) && o.kvBool.length > 0;   // resultado de recorte/união com furos ou várias partes
+const canEditVerts = o => isPoly(o) || isBoolPath(o);
 const isClosed = o => !!o && (o.type === 'polygon' || (o.type === 'kvcurve' && o.closed));
 /* Estado efetivo = estado do elemento + estado da folha (ocultar/bloquear) */
 function applyObjState(o) {
@@ -3654,7 +3656,7 @@ canvas.on('mouse:dblclick', opt => {
   if (t.type === 'image') enterCrop(t);
   else if (t.type === 'kvdim') { canvas.setActiveObject(t); refreshPanel(); const f = $('#d-text'); f.focus(); f.select(); }
   else if (t.type === 'group' && t.kvCall) { enterCalloutEdit(t, opt.e); }
-  else if (isPoly(t)) { canvas.setActiveObject(t); togglePolyEdit(true); }
+  else if (canEditVerts(t)) { canvas.setActiveObject(t); togglePolyEdit(true); }
 });
 canvas.on('path:created', e => {
   const p = e.path; if (!p) return;
@@ -4087,6 +4089,7 @@ function setPolyScenePoints(o, pts, H) {
   canvas.requestRenderAll();
 }
 function insertVertexAt(o, p) {
+  if (isBoolPath(o)) return boolInsertVertexAt(o, p);
   const pts = vertsOf(o), n = pts.length, closed = isClosed(o), th = 10 / canvas.getZoom();
   let best = -1, bd = th, bp = null;
   for (let i = 0; i < (closed ? n : n - 1); i++) {
@@ -4105,6 +4108,7 @@ function insertVertexAt(o, p) {
   return true;
 }
 function removeVertex(o, i) {
+  if (isBoolPath(o)) return boolRemoveVertex(o, i);
   const pts = vertsOf(o), min = isClosed(o) ? 3 : 2;
   if (pts.length <= min) { toast(`Mínimo de ${min} vértices.`); return; }
   let H = o.type === 'kvcurve' && o.ctrls ? curveCtrlScene(o) : null; if (H) H.splice(i, 1);
@@ -4113,11 +4117,11 @@ function removeVertex(o, i) {
 }
 function togglePolyEdit(force) {
   const o = editingPoly || canvas.getActiveObject();
-  if (!isPoly(o)) return;
+  if (!canEditVerts(o)) return;
   const on = force !== undefined ? force : !o.kvEditing;
   o.kvEditing = on;
   if (on) {
-    setPolyControls(o);
+    if (isBoolPath(o)) setBoolControls(o); else setPolyControls(o);
     o.hasBorders = false; editingPoly = o; invalidateSnap();
     status('Vértices: arraste livre · Shift move as 2 arestas juntas · círculos dimensionam pela aresta · duplo clique na borda cria vértice · Alt+clique remove · Esc conclui');
   } else {
@@ -4126,6 +4130,99 @@ function togglePolyEdit(force) {
   const b = $('#poly-edit'); b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Concluir edição' : 'Editar vértices';
   canvas.requestRenderAll();
   refreshCtx();
+}
+
+/* ---------------- Vértices de formas com furos ou várias partes (V114) ----------------
+   O recorte (subtrair/unir/dividir) que deixa furo ou mais de uma parte gera um traçado (path) com os anéis em kvBool.
+   Aqui ele ganha a mesma edição dos polígonos: arrastar vértices, mover arestas, duplo clique cria/remove vértice. */
+function boolRingsScene(o) {
+  const M = o.calcTransformMatrix();
+  return o.kvBool.map(poly => poly.map(r => {
+    const pts = r.map(([x, y]) => fabric.util.transformPoint({ x, y }, M)), a = pts[0], b = pts[pts.length - 1];
+    if (pts.length > 1 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6) pts.pop();
+    return pts;
+  }));
+}
+function boolScene(o) {
+  const key = o.calcTransformMatrix().join(',') + '|' + (o.__bvVer || 0);
+  if (o.__bRk !== key) { o.__bRk = key; o.__bR = boolRingsScene(o); }
+  return o.__bR;
+}
+const cloneRings = R => R.map(P => P.map(r => r.map(q => ({ x: q.x, y: q.y }))));
+function setBoolScenePoints(o, R) {
+  R = R.map(P => P.filter(r => r.length >= 3)).filter(P => P.length);
+  if (!R.length) return;
+  const d = R.map(P => P.map(r => 'M ' + r.map(q => `${q.x.toFixed(3)} ${q.y.toFixed(3)}`).join(' L ') + ' Z').join(' ')).join(' ');
+  const tmp = new fabric.Path(d);
+  o.set({ angle: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, flipX: false, flipY: false });
+  o.path = tmp.path; o.width = tmp.width; o.height = tmp.height; o.pathOffset = { x: tmp.pathOffset.x, y: tmp.pathOffset.y };
+  o.setPositionByOrigin(new fabric.Point(o.pathOffset.x, o.pathOffset.y), 'center', 'center');
+  o.kvBool = R.map(P => P.map(r => { const ring = r.map(q => [q.x - o.pathOffset.x, q.y - o.pathOffset.y]); ring.push(ring[0].slice()); return ring; }));
+  o.__bvVer = (o.__bvVer || 0) + 1;
+  if (o.kvEditing) setBoolControls(o);
+  o.setCoords(); o.dirty = true;
+  if (!canvas._currentTransform) invalidateSnap();
+  canvas.requestRenderAll();
+}
+function boolVertPos(dim, m, o) { const [p, r, k] = o.__bv[this.pointIndex]; return fabric.util.transformPoint(boolScene(o)[p][r][k], o.canvas.viewportTransform); }
+function boolEdgePos(dim, m, o) {
+  const [p, r, k] = o.__bv[this.edgeIndex], ring = boolScene(o)[p][r], a = ring[k], b = ring[(k + 1) % ring.length];
+  return fabric.util.transformPoint({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, o.canvas.viewportTransform);
+}
+function setBoolControls(o) {
+  const R = boolScene(o), V = [], c = {};
+  R.forEach((P, p) => P.forEach((r, ri) => r.forEach((_, k) => V.push([p, ri, k]))));
+  o.__bv = V;
+  V.forEach((_, i) => { c['p' + i] = new fabric.Control({ positionHandler: boolVertPos, actionHandler: boolVertexAction, actionName: 'modifyPolygon', pointIndex: i, cursorStyle: 'crosshair' }); });
+  V.forEach((_, i) => { c['e' + i] = new fabric.Control({ positionHandler: boolEdgePos, actionHandler: boolEdgeAction, actionName: 'modifyPolygon', edgeIndex: i, cursorStyle: 'move', render: renderEdgeCtl, sizeX: 14, sizeY: 14 }); });
+  o.controls = c;
+}
+function boolVertexAction(eventData, transform, x, y) {
+  const o = transform.target, ctl = o.controls[o.__corner]; if (!ctl) return false;
+  if (!transform.kvStart) { transform.kvStart = cloneRings(boolScene(o)); transform.kvIdx = o.__bv[ctl.pointIndex]; transform.kvP0 = { x, y }; }
+  if (!transform.kvMoved) { if (Math.hypot(x - transform.kvP0.x, y - transform.kvP0.y) * canvas.getZoom() < 4) return false; transform.kvMoved = true; }
+  const S = transform.kvStart, [p, r, k] = transform.kvIdx, me = S[p][r][k];
+  const P = snapPoint({ x, y }, eventData, S.flat(2).filter(q => q !== me));
+  const R = cloneRings(S); R[p][r][k] = { x: P.x, y: P.y };
+  setBoolScenePoints(o, R);
+  return true;
+}
+function boolEdgeAction(eventData, transform, x, y) {
+  const o = transform.target, ctl = o.controls[o.__corner]; if (!ctl) return false;
+  if (!transform.kvStart) { transform.kvStart = cloneRings(boolScene(o)); transform.kvIdx = o.__bv[ctl.edgeIndex]; transform.kvP0 = { x, y }; }
+  if (!transform.kvMoved) { if (Math.hypot(x - transform.kvP0.x, y - transform.kvP0.y) * canvas.getZoom() < 4) return false; transform.kvMoved = true; }
+  const S = transform.kvStart, [p, r, k] = transform.kvIdx, ring = S[p][r], n = ring.length, j = (k + 1) % n, a = ring[k], b = ring[j];
+  const ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey) || 1, nx = -ey / L, ny = ex / L;
+  let d = { x: x - transform.kvP0.x, y: y - transform.kvP0.y };
+  if (!eventData.shiftKey) { const t = d.x * nx + d.y * ny; d = { x: nx * t, y: ny * t }; }   // padrão: move na perpendicular
+  const mid = { x: (a.x + b.x) / 2 + d.x, y: (a.y + b.y) / 2 + d.y };
+  const sp = snapPoint(mid, eventData, S.flat(2).filter(q => q !== a && q !== b));
+  if (sp.kind) { const c = { x: sp.x - mid.x, y: sp.y - mid.y };
+    if (!eventData.shiftKey) { const t = c.x * nx + c.y * ny; d.x += nx * t; d.y += ny * t; } else { d.x += c.x; d.y += c.y; } }
+  const R = cloneRings(S); R[p][r][k] = { x: a.x + d.x, y: a.y + d.y }; R[p][r][j] = { x: b.x + d.x, y: b.y + d.y };
+  setBoolScenePoints(o, R);
+  return true;
+}
+function boolInsertVertexAt(o, pt) {
+  const R = cloneRings(boolScene(o)), th = 10 / canvas.getZoom();
+  let best = null, bd = th;
+  R.forEach((P, p) => P.forEach((ring, r) => ring.forEach((a, k) => {
+    const b = ring[(k + 1) % ring.length], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1;
+    const t = clamp(((pt.x - a.x) * dx + (pt.y - a.y) * dy) / L2, 0, 1), q = { x: a.x + t * dx, y: a.y + t * dy }, dd = Math.hypot(q.x - pt.x, q.y - pt.y);
+    if (dd < bd && t > 0.02 && t < 0.98) { bd = dd; best = { p, r, k, q }; }
+  })));
+  if (!best) return false;
+  const sp = snapPoint(best.q, null);
+  R[best.p][best.r].splice(best.k + 1, 0, { x: sp.x, y: sp.y });
+  setBoolScenePoints(o, R); commit();
+  status(`Vértice criado (${R.flat(2).length} vértices)`);
+  return true;
+}
+function boolRemoveVertex(o, i) {
+  const R = cloneRings(boolScene(o)), [p, r, k] = o.__bv[i] || [];
+  if (p === undefined) return;
+  if (R[p][r].length <= 3) { toast('Mínimo de 3 vértices em cada contorno.'); return; }
+  R[p][r].splice(k, 1); setBoolScenePoints(o, R); commit();
 }
 
 /* ---------------- Norte e escala gráfica ---------------- */
@@ -7799,9 +7896,9 @@ function refreshCtx() {
   const single1 = objs.length === 1 ? objs[0] : null;
   show('#cg-measure', tool === 'measure' && !t.length);
   if (tool === 'measure') { const inf = lastMeasure ? measureInfo(lastMeasure.a, lastMeasure.b) : null; $('#m-result').textContent = inf ? `${fmt(inf.mm)} mm no papel${inf.real !== null ? ' · ' + fmtLen(inf.real) + ' (' + inf.sc.label + (inf.sc.approx ? ', aprox.' : '') + ')' : ' · sem escala definida'} · ${Math.round(inf.ang)}°` : 'Arraste para medir'; $('#m-dim').disabled = !inf; }
-  show('#cg-vertex', !!single1 && isPoly(single1));
+  show('#cg-vertex', !!single1 && canEditVerts(single1));
   show('#c-closed', !!single1 && single1.type === 'kvcurve'); show('#c-smooth', !!single1 && single1.type === 'kvcurve' && !!single1.ctrls); if (single1 && single1.type === 'kvcurve') setPressed($('#c-closed'), single1.closed);
-  if (single1 && isPoly(single1)) { setPressed($('#c-vertex'), single1.kvEditing); $('#c-vertex-lbl').textContent = single1.kvEditing ? 'Concluir' : 'Vértices'; }
+  if (single1 && canEditVerts(single1)) { setPressed($('#c-vertex'), single1.kvEditing); $('#c-vertex-lbl').textContent = single1.kvEditing ? 'Concluir' : 'Vértices'; }
   show('#cg-image', ctx.image); show('#cg-align', ctx.align); show('#cg-order', ctx.align);
   show('#cg-bool', objs.length >= 2 && objs.every(o => typeof isBoolShape === 'function' && isBoolShape(o)));
   { const bt = objs.length && objs.some(o => mode === 'sheets' && hasTpl(sheetOf(o))); show('#c-below', !!bt); if (bt) setPressed($('#c-below'), objs.every(o => o.kvBelow)); } show('#cg-opacity', true);
@@ -7860,7 +7957,7 @@ function refreshPanel() {
     show('#im-auto-wrap', gir); if (gir) { $('#im-auto').checked = !!L.auto; $('#im-auto-info').textContent = L.updatedAt ? `Última atualização: ${new Date(L.updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${L.frame && L.frame !== 'snapshot' ? ' · captura do mapa (a atualização move o mapa)' : ' · imagem salva da vista'}` : ''; }
   }
   const single = objs.length === 1 ? objs[0] : null;
-  show('#sec-poly', !!single && isPoly(single));
+  show('#sec-poly', !!single && canEditVerts(single));
   if (single && (isPoly(single) || ['rect', 'ellipse'].includes(single.type))) {
     let pts = vertsOf(single);
     if (single.type === 'ellipse') { const M = single.calcTransformMatrix(); pts = []; for (let i = 0; i < 72; i++) { const a = i * Math.PI / 36; pts.push(fabric.util.transformPoint({ x: Math.cos(a) * single.rx, y: Math.sin(a) * single.ry }, M)); } }
