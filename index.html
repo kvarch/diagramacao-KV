@@ -1231,7 +1231,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V114 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V116 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1292,7 +1292,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V114 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V116 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -2357,7 +2357,7 @@ function buildSnapCache(exclude) {
   return { xs, ys, pts, rects };
 }
 let drawCache = null, moveCache = null, snapSelf = null;
-const invalidateSnap = () => { drawCache = null; };
+const invalidateSnap = () => { drawCache = null; shiftRefCache = null; };
 function snapPoint(p, e, extraPts) {
   const res = { x: p.x, y: p.y, kind: null };
   if (e && e.altKey) return res;
@@ -2430,7 +2430,7 @@ canvas.on('object:moving', opt => {
   const o = opt.target, e = opt.e;
   snapLines = [];
   if (typeof guardDrag === 'function' && guardDrag(opt)) return;
-  if (e && e.altKey) return;
+  if (e && e.altKey && !(typeof altDup !== 'undefined' && altDup)) return;   // Alt sem cópia = sem ímã; ao copiar (Alt+arrastar) o ímã e as guias continuam
   if (!doc.snapObj && !doc.grid.snap) return;
   const isAxo = !!(o.kvAxo && o.kvAxo.id), br = o.getBoundingRect(true, true), th = (isAxo ? snapStrength() + 4 : snapStrength()) / canvas.getZoom();   // ímã (px na tela); vistas da Axonometria: mais forte
   let dx = null, dy = null, tx = null, ty = null, hintX = [], hintY = [];
@@ -2877,10 +2877,51 @@ function setTool(t) {
 $$('.tool').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
 
 function cancelDraw() { drawState = null; snapLines = []; canvas.clearContext(canvas.contextTop); }
+/* ---------------- Shift = trava de ângulo (V115) ----------------
+   Em todos os comandos (desenhar, mover, girar, editar vértices e arestas), Shift trava a direção em:
+   ângulos já existentes na folha (arestas, linhas, rotação de outros elementos — prioridade, até 4°),
+   senão horizontal/vertical e intermediários a cada 15°. */
+let shiftRefCache = null;
+function shiftRefs() {
+  if (shiftRefCache) return shiftRefCache;
+  const out = [], seen = new Set(), sid = getActiveId(), add = (o, a) => { a = ((a % Math.PI) + Math.PI) % Math.PI; const k = Math.round(a * 1800 / Math.PI); if (seen.has(o.kvId + '|' + k)) return; seen.add(o.kvId + '|' + k); out.push({ o, a }); };
+  const edges = (o, P, closed) => { for (let i = 0; i < (closed ? P.length : P.length - 1) && out.length < 4000; i++) { const p = P[i], q = P[(i + 1) % P.length]; if (Math.hypot(q.x - p.x, q.y - p.y) > 0.5) add(o, Math.atan2(q.y - p.y, q.x - p.x)); } };
+  try {
+    userObjects().forEach(o => {
+      if (out.length >= 4000 || o.kvAxo) return;
+      try { if (sheetOf(o).id !== sid) return; } catch (e) { return; }
+      if (o.angle) add(o, o.angle * Math.PI / 180);
+      if (isPoly(o) || ['line', 'kvarrow', 'kvdim'].includes(o.type)) edges(o, vertsOf(o), isClosed(o));
+      else if (typeof isBoolPath === 'function' && isBoolPath(o)) boolRingsScene(o).forEach(P => P.forEach(r => edges(o, r, true)));
+    });
+  } catch (e) {}
+  return (shiftRefCache = out);
+}
+/* ângulo (rad) travado: período π para direções, π/2 para rotação de objetos (alinha os lados) */
+function shiftAngle(ang, period, exclude) {
+  period = period || Math.PI;
+  const tol = 4 * Math.PI / 180, ex = exclude ? new Set(exclude) : null;
+  let best = null, bd = tol;
+  shiftRefs().forEach(r => {
+    if (ex && ex.has(r.o)) return;
+    const k = Math.round((ang - r.a) / period), c = r.a + k * period, d = Math.abs(ang - c);
+    if (d < bd) { bd = d; best = c; }
+  });
+  if (best !== null) return { a: best, ref: true };
+  const st = Math.PI / 12; return { a: Math.round(ang / st) * st, ref: false };
+}
+/* projeta b na reta por a com a direção travada */
+function shiftProject(a, b, exclude) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (Math.hypot(dx, dy) < 1e-9) return { x: a.x, y: a.y, ref: false };
+  const s = shiftAngle(Math.atan2(dy, dx), Math.PI, exclude), ux = Math.cos(s.a), uy = Math.sin(s.a), t = dx * ux + dy * uy;
+  return { x: a.x + ux * t, y: a.y + uy * t, ref: s.ref, ang: s.a };
+}
+const angLabel = a => { let d = (-a * 180 / Math.PI) % 180; if (d < 0) d += 180; return (Math.round(d * 10) / 10).toString().replace('.', ',') + '°'; };
 function constrain(a, b, e) {
   if (!e || !e.shiftKey) return b;
-  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), step = Math.PI / 12;
-  const ang = Math.round(Math.atan2(dy, dx) / step) * step;
+  const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+  const ang = shiftAngle(Math.atan2(dy, dx)).a;
   return { x: a.x + Math.cos(ang) * d, y: a.y + Math.sin(ang) * d, kind: b.kind };
 }
 function rectFrom(a, b, e) {
@@ -3602,7 +3643,7 @@ canvas.on('mouse:move', opt => {
   if (xt.pts.length && p.kind !== 'pt' && !(tool === 'rrect' && xt.pts.length === 2)) p = constrain(xt.pts[xt.pts.length - 1], p, e);
   xt.cur = p;
   if (tool === 'rotpt' && xt.pts.length === 2 && xt.orig) {
-    let d = angOf(xt.pts[0], p) - angOf(xt.pts[0], xt.pts[1]); if (e.shiftKey) d = Math.round(d / (Math.PI / 12)) * (Math.PI / 12);
+    let d = angOf(xt.pts[0], p) - angOf(xt.pts[0], xt.pts[1]); if (e.shiftKey) d = shiftAngle(angOf(xt.pts[0], p), Math.PI, xt.objs || []).a - angOf(xt.pts[0], xt.pts[1]);
     rotateObjs(xt.pts[0], d); status(`Girar: ${(-d * 180 / Math.PI).toFixed(1)}° · clique para aplicar · Esc cancela`);
   }
   canvas.requestRenderAll();
@@ -3637,7 +3678,7 @@ canvas.on('object:moving', opt => {
     c.kvId = uid(); c.kvName = (o.kvName || 'Elemento') + ' (cópia)'; if (c.type === 'image') c.objectCaching = false;
     canvas.insertAt(c, Math.max(0, idxs[k])); applyObjState(c); c.setCoords(); canvas.requestRenderAll();
   }, PROPS));
-  status('Alt: cópia deixada no lugar — solte o Alt para voltar a encaixar');
+  status('Alt: cópia deixada no lugar · guias e ímã ativos · Shift trava a direção');
 });
 canvas.on('mouse:up', () => { if (altDup) { altDup = false; setTimeout(() => { commit(); scheduleLayers(); }, 50); } });
 
@@ -3848,6 +3889,41 @@ function resetCrop() {
   s.img.clipPath = null; s.img.kvClipRings = null; finishCropUI(); commit(); toast('Imagem restaurada ao original.');
 }
 canvas.on('object:moving', e => { if (cropState && e.target === cropState.poly) cropState.img.dirty = true; });
+/* Shift ao mover: trava a direção do deslocamento (eixos, intermediários de 15° ou ângulos existentes); o ímã continua valendo ao longo da direção */
+canvas.on('object:moving', opt => {
+  const o = opt.target, e = opt.e, t = opt.transform || canvas._currentTransform;
+  if (!e || !e.shiftKey || !t || !t.original) return;
+  const p = canvas.getPointer(e), raw = { x: p.x - t.ex, y: p.y - t.ey };
+  if (Math.hypot(raw.x, raw.y) * canvas.getZoom() < 3) return;
+  const ex = o.type === 'activeSelection' ? o.getObjects().concat([o]) : [o];
+  const s = shiftAngle(Math.atan2(raw.y, raw.x), Math.PI, ex), ux = Math.cos(s.a), uy = Math.sin(s.a);
+  const dx = o.left - t.original.left, dy = o.top - t.original.top, k = dx * ux + dy * uy;
+  o.set({ left: t.original.left + ux * k, top: t.original.top + uy * k }); o.setCoords();
+  if (Math.abs(ux) > 1e-6 && Math.abs(uy) > 1e-6) snapLines = [];   // diagonal: as guias de encaixe de eixo não valem mais
+  status('Shift: movimento travado em ' + angLabel(s.a) + (s.ref ? ' (ângulo existente)' : ''));
+});
+/* Shift ao girar: trava em 0°/90° e intermediários de 15°, ou alinhado a ângulos já existentes na folha */
+(function () {
+  const U = fabric.controlsUtils, mtr = fabric.Object.prototype.controls.mtr;
+  if (!U || !U.wrapWithFixedAnchor || !U.wrapWithFireEvent || !mtr) return;
+  function kvRotate(e, t, x, y) {
+    const o = t.target; if (o.lockRotation) return false;
+    const pivot = o.translateToOriginPoint(o.getCenterPoint(), t.originX, t.originY);
+    const last = Math.atan2(t.ey - pivot.y, t.ex - pivot.x), cur = Math.atan2(y - pivot.y, x - pivot.x);
+    let ang = fabric.util.radiansToDegrees(cur - last + t.theta);
+    if (e.shiftKey) {
+      const ex = o.type === 'activeSelection' ? o.getObjects().concat([o]) : [o];
+      const s = shiftAngle(ang * Math.PI / 180, Math.PI / 2, ex);
+      ang = s.a * 180 / Math.PI;
+      status('Shift: rotação travada em ' + (Math.round((((ang % 360) + 360) % 360) * 10) / 10).toString().replace('.', ',') + '°' + (s.ref ? ' (alinhado a elemento existente)' : ''));
+    } else if (o.snapAngle) {
+      const sa = o.snapAngle, st = o.snapThreshold || sa, r = Math.round(ang / sa) * sa; if (Math.abs(ang - r) <= st) ang = r;
+    }
+    ang = ((ang % 360) + 360) % 360;
+    const changed = o.angle !== ang; o.angle = ang; return changed;
+  }
+  mtr.actionHandler = U.wrapWithFireEvent('rotating', U.wrapWithFixedAnchor(kvRotate));
+})();
 canvas.on('object:scaling', e => { if (guardDrag(e)) return; if (cropState && e.target === cropState.poly) cropState.img.dirty = true; });
 canvas.on('object:rotating', e => { if (guardDrag(e)) return; if (cropState && e.target === cropState.poly) cropState.img.dirty = true; });
 
@@ -3985,18 +4061,15 @@ function vertexAction(eventData, transform, x, y) {
   if (!transform.kvMoved) { if (Math.hypot(x - transform.kvP0.x, y - transform.kvP0.y) * canvas.getZoom() < 4) return false; transform.kvMoved = true; }
   const S = transform.kvStart, n = S.length;
   const others = S.filter((_, k) => k !== i);
-  let P = snapPoint({ x, y }, eventData, others);
+  const par = (eventData.ctrlKey || eventData.metaKey) && closed && n >= 3;
+  let P = eventData.shiftKey && !par ? shiftProject(S[i], { x, y }) : snapPoint({ x, y }, eventData, others);   // Shift: só trava a direção do movimento
+  if (eventData.shiftKey && !par) status('Shift: direção travada em ' + angLabel(P.ang) + (P.ref ? ' (ângulo existente)' : ''));
   const pts = S.map(p => ({ ...p }));
-  /* Shift em forma aberta: alinha ao vértice vizinho na horizontal, vertical ou 45° */
-  if (eventData.shiftKey && !closed && n >= 2) {
-    const ref = i > 0 ? S[i - 1] : S[1], dx = x - ref.x, dy = y - ref.y, d = Math.hypot(dx, dy), st = Math.PI / 4, ang = Math.round(Math.atan2(dy, dx) / st) * st;
-    P = { x: ref.x + Math.cos(ang) * d, y: ref.y + Math.sin(ang) * d };
-  }
   pts[i] = { x: P.x, y: P.y };
   let H = transform.kvH ? transform.kvH.map(h => ({ in: { ...h.in }, out: { ...h.out } })) : null;
   if (H) { const ddx = P.x - S[i].x, ddy = P.y - S[i].y; H[i].in.x += ddx; H[i].in.y += ddy; H[i].out.x += ddx; H[i].out.y += ddy; }
-  if (eventData.shiftKey && closed && n >= 3) {
-    /* Shift: desloca as duas arestas adjacentes em paralelo (retângulo continua retângulo) */
+  if (par) {
+    /* Ctrl/Cmd: desloca as duas arestas adjacentes em paralelo (retângulo continua retângulo) */
     const idx = k => closed ? (k + n) % n : k, has = k => closed || (k >= 0 && k < n);
     const pr = idx(i - 1), nx = idx(i + 1), pp = idx(i - 2), nn = idx(i + 2);
     if (has(i - 1)) { const q = has(i - 2) && pp !== i ? lineX(P, sub(S[i], S[pr]), S[pp], sub(S[pr], S[pp])) : null; if (q) pts[pr] = q; }
@@ -4016,14 +4089,16 @@ function edgeAction(eventData, transform, x, y) {
   if (!transform.kvMoved) { if (Math.hypot(x - transform.kvP0.x, y - transform.kvP0.y) * canvas.getZoom() < 4) return false; transform.kvMoved = true; }
   const S = transform.kvStart, n = S.length, j = (i + 1) % n, a = S[i], b = S[j];
   let d = { x: x - transform.kvP0.x, y: y - transform.kvP0.y };
-  if (!eventData.shiftKey) {   // padrão: move a aresta na perpendicular (dimensiona pela aresta)
+  const free = eventData.ctrlKey || eventData.metaKey;
+  if (eventData.shiftKey && !free) { const q = shiftProject({ x: 0, y: 0 }, d); d = { x: q.x, y: q.y }; status('Shift: direção travada em ' + angLabel(q.ang) + (q.ref ? ' (ângulo existente)' : '')); }
+  else if (!free) {   // padrão: move a aresta na perpendicular (dimensiona pela aresta)
     const ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey) || 1, nx = -ey / L, ny = ex / L, k = d.x * nx + d.y * ny;
     d = { x: nx * k, y: ny * k };
   }
   const mid = { x: (a.x + b.x) / 2 + d.x, y: (a.y + b.y) / 2 + d.y };
-  const sp = snapPoint(mid, eventData, S.filter((_, k) => k !== i && k !== j));
+  const sp = eventData.shiftKey && !free ? {} : snapPoint(mid, eventData, S.filter((_, k) => k !== i && k !== j));
   if (sp.kind) { const c = { x: sp.x - mid.x, y: sp.y - mid.y };
-    if (!eventData.shiftKey) { const ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey) || 1, nx = -ey / L, ny = ex / L, k = c.x * nx + c.y * ny; d.x += nx * k; d.y += ny * k; } else { d.x += c.x; d.y += c.y; } }
+    if (!free) { const ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey) || 1, nx = -ey / L, ny = ex / L, k = c.x * nx + c.y * ny; d.x += nx * k; d.y += ny * k; } else { d.x += c.x; d.y += c.y; } }
   const pts = S.map(p => ({ ...p }));
   pts[i] = { x: a.x + d.x, y: a.y + d.y }; pts[j] = { x: b.x + d.x, y: b.y + d.y };
   let H = transform.kvH ? transform.kvH.map(h => ({ in: { ...h.in }, out: { ...h.out } })) : null;
@@ -4123,7 +4198,7 @@ function togglePolyEdit(force) {
   if (on) {
     if (isBoolPath(o)) setBoolControls(o); else setPolyControls(o);
     o.hasBorders = false; editingPoly = o; invalidateSnap();
-    status('Vértices: arraste livre · Shift move as 2 arestas juntas · círculos dimensionam pela aresta · duplo clique na borda cria vértice · Alt+clique remove · Esc conclui');
+    status('Vértices: arraste livre · Shift trava a direção · Ctrl/Cmd move as 2 arestas juntas · círculos dimensionam pela aresta (Ctrl/Cmd: livre) · duplo clique na borda cria vértice · Alt+clique remove · Esc conclui');
   } else {
     o.controls = fabric.Object.prototype.controls; o.hasBorders = true; editingPoly = null; o.setCoords(); snapLines = [];
   }
@@ -4182,7 +4257,8 @@ function boolVertexAction(eventData, transform, x, y) {
   if (!transform.kvStart) { transform.kvStart = cloneRings(boolScene(o)); transform.kvIdx = o.__bv[ctl.pointIndex]; transform.kvP0 = { x, y }; }
   if (!transform.kvMoved) { if (Math.hypot(x - transform.kvP0.x, y - transform.kvP0.y) * canvas.getZoom() < 4) return false; transform.kvMoved = true; }
   const S = transform.kvStart, [p, r, k] = transform.kvIdx, me = S[p][r][k];
-  const P = snapPoint({ x, y }, eventData, S.flat(2).filter(q => q !== me));
+  const P = eventData.shiftKey ? shiftProject(me, { x, y }) : snapPoint({ x, y }, eventData, S.flat(2).filter(q => q !== me));
+  if (eventData.shiftKey) status('Shift: direção travada em ' + angLabel(P.ang) + (P.ref ? ' (ângulo existente)' : ''));
   const R = cloneRings(S); R[p][r][k] = { x: P.x, y: P.y };
   setBoolScenePoints(o, R);
   return true;
@@ -4194,11 +4270,13 @@ function boolEdgeAction(eventData, transform, x, y) {
   const S = transform.kvStart, [p, r, k] = transform.kvIdx, ring = S[p][r], n = ring.length, j = (k + 1) % n, a = ring[k], b = ring[j];
   const ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey) || 1, nx = -ey / L, ny = ex / L;
   let d = { x: x - transform.kvP0.x, y: y - transform.kvP0.y };
-  if (!eventData.shiftKey) { const t = d.x * nx + d.y * ny; d = { x: nx * t, y: ny * t }; }   // padrão: move na perpendicular
+  const free = eventData.ctrlKey || eventData.metaKey;
+  if (eventData.shiftKey && !free) { const q = shiftProject({ x: 0, y: 0 }, d); d = { x: q.x, y: q.y }; status('Shift: direção travada em ' + angLabel(q.ang) + (q.ref ? ' (ângulo existente)' : '')); }
+  else if (!free) { const t = d.x * nx + d.y * ny; d = { x: nx * t, y: ny * t }; }   // padrão: move na perpendicular; Ctrl/Cmd: livre
   const mid = { x: (a.x + b.x) / 2 + d.x, y: (a.y + b.y) / 2 + d.y };
-  const sp = snapPoint(mid, eventData, S.flat(2).filter(q => q !== a && q !== b));
+  const sp = eventData.shiftKey && !free ? {} : snapPoint(mid, eventData, S.flat(2).filter(q => q !== a && q !== b));
   if (sp.kind) { const c = { x: sp.x - mid.x, y: sp.y - mid.y };
-    if (!eventData.shiftKey) { const t = c.x * nx + c.y * ny; d.x += nx * t; d.y += ny * t; } else { d.x += c.x; d.y += c.y; } }
+    if (!free) { const t = c.x * nx + c.y * ny; d.x += nx * t; d.y += ny * t; } else { d.x += c.x; d.y += c.y; } }
   const R = cloneRings(S); R[p][r][k] = { x: a.x + d.x, y: a.y + d.y }; R[p][r][j] = { x: b.x + d.x, y: b.y + d.y };
   setBoolScenePoints(o, R);
   return true;
