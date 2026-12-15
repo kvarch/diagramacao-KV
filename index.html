@@ -741,6 +741,20 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
         </div>
         <button class="btn block" id="axo-snap-diag" style="margin-top:6px" title="Mostra quantos pontos de encaixe esta vista tem e por que algo pode não estar encaixando">Diagnóstico de encaixe</button>
         <pre class="info" id="axo-snap-out" hidden style="white-space:pre-wrap;font-size:11px;user-select:text;max-height:220px;overflow:auto"></pre>
+        <div id="axo-ann-box" hidden>
+          <h3 style="margin:12px 0 4px;font-size:12px;font-weight:600">Cotas da vista</h3>
+          <div id="axo-ann-list" role="group" aria-label="Mostrar ou ocultar os conjuntos de cotas"></div>
+        </div>
+      </section>
+      <section class="section" id="sec-ann" hidden>
+        <h2>Cotas da Axonometria</h2>
+        <p class="hint" id="ann-info"></p>
+        <div class="field"><label for="ann-mm">Corpo do texto (mm no papel)</label><input type="number" id="ann-mm" step="0.1" min="0.5" max="20"></div>
+        <div class="btn-grid">
+          <button class="btn" id="ann-mm-reset" title="Volta ao tamanho de texto publicado pela Axonometria">Texto original</button>
+          <button class="btn" id="ann-pos-reset" title="Volta as cotas para a posição publicada, sobre a vista">Posição original</button>
+        </div>
+        <p class="hint">Movem em bloco e acompanham a vista. Ajustes (posição, tamanho, ocultar) são mantidos quando a vista é republicada.</p>
       </section>
       <section class="section" id="sec-svgcolors" hidden>
         <h2>Cores do desenho</h2>
@@ -1231,7 +1245,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V116 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V118 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1292,7 +1306,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V116 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V118 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -1308,7 +1322,7 @@ const fmt = (v, d = 1) => Number(v).toLocaleString('pt-BR', { minimumFractionDig
 const PLACEHOLDER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const BRAND = '#00ACCD';
 const GAP = mm2pt(30);
-const PROPS = ['kvId','kvName','kvLib','kvLink','kvAxo','kvHatch','kvOutline','kvCall','kvNoFill','kvCallPart','kvCallId','kvCallMeta','kvLocked','kvHidden','kvSym','kvGeo','kvBelow','kvIcon','kvSvg','kvPdf','kvLostSrc','kvDashK','kvGapK','headAngle','kvClipRings','kvBool','boxFill','boxStroke','boxStrokeWidth','boxDash','boxPad','boxShape','boxSize','tagFlipX','tagFlipY','tagH','kvDash','kvNatW','kvNatH','headSize','arrowStart','arrowEnd','selectable','evented','hasControls',
+const PROPS = ['kvId','kvName','kvLib','kvLink','kvAxo','kvAnn','kvHatch','kvOutline','kvCall','kvNoFill','kvCallPart','kvCallId','kvCallMeta','kvLocked','kvHidden','kvSym','kvGeo','kvBelow','kvIcon','kvSvg','kvPdf','kvLostSrc','kvDashK','kvGapK','headAngle','kvClipRings','kvBool','boxFill','boxStroke','boxStrokeWidth','boxDash','boxPad','boxShape','boxSize','tagFlipX','tagFlipY','tagH','kvDash','kvNatW','kvNatH','headSize','arrowStart','arrowEnd','selectable','evented','hasControls',
   'lockMovementX','lockMovementY','lockRotation','lockScalingX','lockScalingY','strokeUniform','hoverCursor','objectCaching'];
 
 /* ---------------- Ícones (traço Lucide 1.5px) ---------------- */
@@ -1545,6 +1559,7 @@ function applyObjState(o) {
   const s = sheetOf(o), lock = !!(o.kvLocked || (s && s.locked)), hid = !!(o.kvHidden || (s && s.hidden));
   o.visible = !hid; o.kvEffLocked = lock;
   o.set({ selectable: !lock, evented: !lock && !hid, lockMovementX: lock, lockMovementY: lock, lockRotation: lock, lockScalingX: lock, lockScalingY: lock, hasControls: !lock, hoverCursor: lock ? 'default' : null });
+  if (o.kvAnn && !lock) annLocks(o);   // cotas da Axonometria: só movem (tamanho pelo corpo do texto em mm)
 }
 function applySheetStates() { userObjects().forEach(applyObjState); }
 function innerArea(s) {
@@ -7198,7 +7213,7 @@ function setSyncStatus(msg, kind) {
 async function localChangesCount() { try { const L = await buildSyncParts(); const keys = new Set([...Object.keys(L), ...Object.keys(syncState.base)]); let n = 0; keys.forEach(k => { if (k === 'rest') return; if (partHash(L[k]) !== (syncState.base[k] ?? null)) n++; }); return n; } catch (e) { return 0; } }
 async function refreshSyncBadge() {
   if (!syncOk) return;
-  if (syncState.readFailing) { setSyncStatus('☁ Este computador não consegue baixar a versão da equipe — envio bloqueado (veja Exportar › Teste completo)', 'warn'); return; }
+  if (syncState.readFailing) { setSyncStatus('☁ Este computador não consegue baixar a versão da equipe — envio bloqueado' + (syncState.readErr ? ` · motivo: ${syncState.readErr}` : '') + ' (veja Exportar › Teste completo)', 'warn'); return; }
   const n = await localChangesCount();
   const t = syncState.lastSync ? new Date(syncState.lastSync).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—';
   setSyncStatus(n ? `☁ ${n} alteração(ões) não enviada(s)` : `☁ Sincronizado ${t}`, n ? 'warn' : '');
@@ -7242,8 +7257,8 @@ async function syncPull(opts = {}) {
     if (!opts.manual && head && head.rev && head.rev === syncState.remoteRev) return false;   // nada novo
     setSyncStatus('☁ Recebendo alterações…');
     let m;
-    try { m = await fetchJsonAtt(a); syncState.readFailing = false; }
-    catch (e) { syncState.readFailing = true; throw e; }
+    try { m = await fetchJsonAtt(a); syncState.readFailing = false; syncState.readErr = ''; }
+    catch (e) { syncState.readFailing = true; syncState.readErr = String(e && e.message || e).slice(0, 140); throw e; }
     if (!m || m.app !== 'kv-pranchas' || !m.parts) throw new Error('arquivo de sincronização inválido');
     if (m.project && String(m.project) !== String(projNum())) throw new Error(`o arquivo da equipe é do projeto ${m.project}, mas o app está no projeto ${projNum()} — recarregue o painel`);
     /* Cabeçalho e arquivo da equipe com versões diferentes. Normalmente é um envio em andamento (espera alguns segundos).
@@ -7396,7 +7411,7 @@ let syncBusySince = 0;
 setInterval(() => { if (syncBusy) { if (!syncBusySince) syncBusySince = Date.now(); else if (Date.now() - syncBusySince > 4 * 60e3 && !$('#askbar') .matches(':not([hidden])')) { syncBusy = false; syncBusySince = 0; setSyncStatus('☁ Sincronização reiniciada após demora — tentando de novo', 'warn'); } } else syncBusySince = 0; }, 15000);
 function scheduleSyncPush() {
   if (!syncOk || !syncAuto) return;
-  if (syncState.readFailing) { setSyncStatus('☁ Recebimento falhando — envio bloqueado neste computador', 'warn'); return; }
+  if (syncState.readFailing) { setSyncStatus('☁ Recebimento falhando — envio bloqueado neste computador' + (syncState.readErr ? ` · motivo: ${syncState.readErr}` : ''), 'warn'); return; }
   clearTimeout(syncPushTimer);
   const wait_ = Math.max(5000, 60000 - (Date.now() - (syncState.lastPush || 0)));
   syncPushTimer = setTimeout(() => syncPush({}), wait_);
@@ -9710,17 +9725,22 @@ async function axoRefreshList() {
 function axoGroup(svg) {
   return new Promise(res => fabric.loadSVGFromString(svg, (objs, opts) => {
     objs = (objs || []).filter(Boolean); if (!objs.length) { res(null); return; }
-    const g = fabric.util.groupSVGElements(objs, opts); res(g.type === 'group' ? g : new fabric.Group([g]));
+    const pre = objs[0].getCenterPoint();
+    let g = fabric.util.groupSVGElements(objs, opts); if (g.type !== 'group') g = new fabric.Group([g]);
+    const post = objs[0].getCenterPoint(); g.__svgC = [pre.x - post.x, pre.y - post.y];   // coordenada do SVG -> coordenada local do grupo
+    res(g);
   }));
 }
 async function axoInsertData(d, auto) {
-  const g = await axoGroup(d.svg); if (!g) throw new Error('o desenho publicado não tem elementos vetoriais');
+  const sp = axoSplit(d.svg);
+  const g = await axoGroup(sp.main); if (!g) throw new Error('o desenho publicado não tem elementos vetoriais');
   const ia = innerArea(), k = Math.min(ia.width * 0.8 / g.width, ia.height * 0.8 / g.height);
   g.scale(k); const c = viewCenter(); g.setPositionByOrigin(new fabric.Point(c.x, c.y), 'center', 'center');
   g.kvSvg = true; g.objectCaching = true;
-  g.kvAxo = { id: d.id, name: d.name, rev: d.rev, auto: !!auto, savedAt: d.savedAt, savedBy: d.savedBy };
+  g.kvAxo = { id: d.id, name: d.name, rev: d.rev, auto: !!auto, savedAt: d.savedAt, savedBy: d.savedBy, c: g.__svgC };
   g.kvName = 'Axonometria · ' + d.name;
   addUser(g, 'Axonometria', true); syncAxoAuto();
+  if (sp.sets.length) { await annSync(g, sp.sets, {}); canvas.setActiveObject(g); canvas.requestRenderAll(); commit(); }
   return g;
 }
 async function axoInsert(e) {
@@ -9732,15 +9752,17 @@ async function axoInsert(e) {
 const axoObjs = () => canvas.getObjects().filter(o => o.kvAxo && o.kvAxo.id && !o.kvTemp);
 /* troca o conteúdo mantendo largura na folha, centro, rotação, espelhamento, estado e nome */
 async function axoReplace(old, d) {
-  const g = await axoGroup(d.svg); if (!g) return false;
+  const sp = axoSplit(d.svg), states = annStates(old.kvId);
+  const g = await axoGroup(sp.main); if (!g) return false;
   const c = old.getCenterPoint(), w = old.getScaledWidth();
   g.scale(w / g.width); g.set({ angle: old.angle || 0, flipX: !!old.flipX, flipY: !!old.flipY, opacity: old.opacity ?? 1 });
   g.setPositionByOrigin(c, 'center', 'center');
   PROPS.forEach(p => { if (p !== 'kvAxo' && old[p] !== undefined) g[p] = old[p]; });
   g.kvSvg = true; g.objectCaching = true;
-  g.kvAxo = { ...old.kvAxo, name: d.name, rev: d.rev, savedAt: d.savedAt, savedBy: d.savedBy, newRev: null, newAt: null, newBy: null, missing: false };
+  g.kvAxo = { ...old.kvAxo, name: d.name, rev: d.rev, savedAt: d.savedAt, savedBy: d.savedBy, newRev: null, newAt: null, newBy: null, missing: false, c: g.__svgC };
   const wasActive = canvas.getActiveObject() === old, idx = canvas.getObjects().indexOf(old);
-  canvas.remove(old); canvas.insertAt(g, idx); g.setCoords(); applyObjState(g);
+  annBusy = true; canvas.remove(old); canvas.insertAt(g, idx); annBusy = false; g.setCoords(); applyObjState(g);
+  await annSync(g, sp.sets, states);   // cotas: recriadas da nova publicação, reaplicando os ajustes feitos aqui (por chave do conjunto)
   if (wasActive) canvas.setActiveObject(g);
   invalidateSnap();
   return true;
@@ -9857,7 +9879,175 @@ $('#axo-obj-unlink').onclick = () => {
   commit(); refreshPanel(); syncAxoAuto();
   toast('Vista desvinculada: as partes agora são objetos comuns do Pranchas, editáveis, e não recebem mais atualizações.');
 };
-window.__kvAxoTest = { axoInsertData, axoReplace, axoSnapPts, axoObjs }; // diagnóstico/testes
+
+/* ---------------- Cotas da Axonometria como objetos próprios (V117) ----------------
+   Contrato (Axonometria ≥ V70): <g id="L_Cotas" data-kv-ann-root="1"> com um <g data-kv-ann-set="<chave>" data-name="Cotas · <nome>">
+   por conjunto. Sem os atributos (V69) usa id/data-name do grupo. Cada conjunto vira um objeto “Cotas · <nome>” separado da vista:
+   move em bloco, liga/desliga, corpo do texto em mm do papel; ajustes guardados por chave e reaplicados a cada republicação. */
+const SVGNS = 'http://www.w3.org/2000/svg';
+let annBusy = false;
+function axoSplit(svg) {
+  const none = { main: svg, sets: [] };
+  let d; try { d = new DOMParser().parseFromString(svg, 'image/svg+xml'); } catch (e) { return none; }
+  const root = d && d.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== 'svg' || d.getElementsByTagName('parsererror').length) return none;
+  const ann = root.querySelector('[data-kv-ann-root]') || root.querySelector('g#L_Cotas'); if (!ann) return none;
+  const chain = []; for (let n = ann; n && n !== root; n = n.parentNode) chain.unshift(n);   // inclui L_Cotas (mantém transformações)
+  const defs = [...root.children].filter(n => n.nodeName.toLowerCase() === 'defs');
+  const mk = node => {
+    const r = root.cloneNode(false); defs.forEach(x => r.appendChild(x.cloneNode(true)));
+    let p = r; chain.forEach(n => { const c = n.cloneNode(false); p.appendChild(c); p = c; });
+    p.appendChild(node.cloneNode(true)); return new XMLSerializer().serializeToString(r);
+  };
+  const sets = [], kids = [...ann.children], groups = kids.filter(n => n.nodeName.toLowerCase() === 'g'), loose = kids.filter(n => n.nodeName.toLowerCase() !== 'g');
+  groups.forEach((n, i) => {
+    const key = n.getAttribute('data-kv-ann-set') || n.getAttribute('id') || n.getAttribute('data-name') || ('conjunto-' + i);
+    const name = (n.getAttribute('data-name') || key).replace(/^Cotas\s*[·\-–]\s*/, '');
+    sets.push({ key, name, src: mk(n) });
+  });
+  if (loose.length) { const g = d.createElementNS(SVGNS, 'g'); loose.forEach(n => g.appendChild(n.cloneNode(true))); sets.push({ key: 'L_Cotas', name: 'Cotas', src: mk(g) }); }
+  ann.parentNode.removeChild(ann);
+  return { main: new XMLSerializer().serializeToString(d), sets };
+}
+/* atributo herdado (atributo ou style) */
+function annInh(el, k) {
+  for (let n = el; n && n.getAttribute; n = n.parentNode) {
+    const v = n.getAttribute(k) || (n.style && n.style.getPropertyValue && n.style.getPropertyValue(k));
+    if (v) return v;
+  }
+  return null;
+}
+/* monta o grupo de um conjunto. Textos viram fabric.Text próprios (âncora e linha de base exatas, corpo ajustável);
+   a posição/rotação de cada texto vem de uma “sonda” no lugar dele, para herdar viewBox e transformações pelo próprio Fabric. */
+function annBuild(view, a) {
+  return new Promise(res => {
+    let d; try { d = new DOMParser().parseFromString(a.src, 'image/svg+xml'); } catch (e) { res(null); return; }
+    const T = [];
+    [...d.getElementsByTagName('text')].forEach((t, i) => {
+      const str = (t.textContent || '').replace(/\s+/g, ' ').trim(); if (!str) { t.parentNode.removeChild(t); return; }
+      const x = parseFloat(t.getAttribute('x')) || 0, y = parseFloat(t.getAttribute('y')) || 0;
+      T.push({ str, size: parseFloat(annInh(t, 'font-size')) || 12, fill: annInh(t, 'fill') || '#000', fam: annInh(t, 'font-family') || 'Hind, Arial, sans-serif',
+        weight: annInh(t, 'font-weight') || 'normal', anchor: annInh(t, 'text-anchor') || 'start', key: t.getAttribute('data-kv-ann') || null, type: t.getAttribute('data-kv-ann-type') || null });
+      const p = d.createElementNS(SVGNS, 'path');
+      p.setAttribute('d', `M ${x} ${y} L ${x + 1} ${y} M ${x} ${y} L ${x} ${y - 1}`);
+      p.setAttribute('fill', 'none'); p.setAttribute('stroke', '#000'); p.setAttribute('stroke-dasharray', `7777 ${i + 1}`);
+      if (t.getAttribute('transform')) p.setAttribute('transform', t.getAttribute('transform'));
+      t.parentNode.replaceChild(p, t); p.__i = T.length - 1; p.setAttribute('data-kv-probe', String(T.length - 1));
+    });
+    fabric.loadSVGFromString(new XMLSerializer().serializeToString(d), objs => {
+      objs = (objs || []).filter(Boolean);
+      const keep = [], texts = [], M0 = view.calcTransformMatrix(), q = fabric.util.qrDecompose(M0), vs = Math.abs(q.scaleY) || 1;
+      let base = null, probeN = 0;
+      objs.forEach(o => {
+        const da = o.strokeDashArray;
+        if (!(da && da[0] === 7777 && o.path)) { keep.push(o); return; }
+        const ti = T[probeN++]; if (!ti) return;
+        const off = o.pathOffset || { x: 0, y: 0 }, CM = o.calcTransformMatrix(), P = [];
+        o.path.forEach(c => { if (c[0] === 'M' || c[0] === 'L') P.push(fabric.util.transformPoint({ x: c[1] - off.x, y: c[2] - off.y }, CM)); });
+        if (P.length < 4) return;
+        const p0 = P[0], ux = { x: P[1].x - p0.x, y: P[1].y - p0.y }, sc = Math.hypot(ux.x, ux.y) || 1, uy = { x: P[3].x - p0.x, y: P[3].y - p0.y }, ul = Math.hypot(uy.x, uy.y) || 1;
+        const fs0 = ti.size * sc; if (base === null) base = fs0;
+        const fs = a.mm ? mm2pt(a.mm) / vs : fs0;
+        const tx = new fabric.Text(ti.str, { fontFamily: ti.fam, fontSize: fs, fill: ti.fill, fontWeight: ti.weight, strokeWidth: 0,
+          originX: ti.anchor === 'middle' ? 'center' : ti.anchor === 'end' ? 'right' : 'left', originY: 'top', angle: Math.atan2(ux.y, ux.x) * 180 / Math.PI, objectCaching: false });
+        const b = (tx.height * tx.lineHeight - tx.fontSize * (0.07 + tx._fontSizeFraction)) / tx.lineHeight;   // topo -> linha de base
+        tx.set({ left: p0.x + uy.x / ul * b, top: p0.y + uy.y / ul * b });
+        if (ti.key) tx.kvAnnKey = ti.key;
+        texts.push(tx);
+      });
+      const all = keep.concat(texts); if (!all.length) { res(null); return; }
+      const g = new fabric.Group(all, { objectCaching: true });
+      const A = g.getCenterPoint(), C = (view.kvAxo && view.kvAxo.c) || [0, 0];
+      const p = fabric.util.transformPoint({ x: A.x - C[0] + (a.dx || 0), y: A.y - C[1] + (a.dy || 0) }, M0);
+      g.set({ scaleX: q.scaleX, scaleY: q.scaleY, angle: q.angle, skewX: 0, skewY: 0, flipX: false, flipY: false });
+      g.setPositionByOrigin(p, 'center', 'center');
+      g.kvAnn = { owner: view.kvId, view: view.kvAxo && view.kvAxo.id, key: a.key, name: a.name, src: a.src, dx: a.dx || 0, dy: a.dy || 0, mm: a.mm || null, A: [A.x, A.y], base: base ? +pt2mm(base * vs).toFixed(2) : null };
+      g.kvName = 'Cotas · ' + a.name;
+      annLocks(g);
+      res(g);
+    });
+  });
+}
+function annLocks(o) { o.set({ lockScalingX: true, lockScalingY: true, lockRotation: true, lockSkewingX: true, lockSkewingY: true, hasControls: false }); }
+canvas.on('object:added', e => { const o = e.target; if (o && o.kvAnn) annLocks(o); });
+const annOf = owner => canvas.getObjects().filter(o => o.kvAnn && o.kvAnn.owner === owner && !o.kvTemp);
+const annView = o => canvas.getObjects().find(v => v.kvAxo && v.kvAxo.id && v.kvId === o.kvAnn.owner);
+function annStates(owner) {
+  const m = {};
+  annOf(owner).forEach(o => { m[o.kvAnn.key] = { dx: o.kvAnn.dx, dy: o.kvAnn.dy, mm: o.kvAnn.mm, hidden: !!o.kvHidden, locked: !!o.kvLocked, kvId: o.kvId, below: o.kvBelow }; });
+  return m;
+}
+/* recria as cotas de uma vista (sets = [{key,name,src}]); states por chave; devolve os objetos novos */
+async function annSync(view, sets, states) {
+  if (!view || !view.kvId) return [];
+  states = states || annStates(view.kvId);
+  const old = annOf(view.kvId), act = canvas.getActiveObjects();
+  if (old.some(o => act.includes(o))) canvas.discardActiveObject();
+  annBusy = true; old.forEach(o => canvas.remove(o)); annBusy = false;
+  let idx = canvas.getObjects().indexOf(view) + 1; const out = [];
+  for (const s of sets) {
+    const st = states[s.key] || {};
+    const g = await annBuild(view, { key: s.key, name: s.name, src: s.src, dx: st.dx || 0, dy: st.dy || 0, mm: st.mm || null });
+    if (!g) continue;
+    g.kvId = st.kvId || uid(); g.kvHidden = !!st.hidden; g.kvLocked = !!st.locked; if (st.below) g.kvBelow = st.below;
+    canvas.insertAt(g, idx++); applyObjState(g); g.setCoords(); out.push(g);
+  }
+  invalidateSnap(); canvas.requestRenderAll(); try { scheduleLayers(); } catch (e) {}
+  return out;
+}
+const annSetsOf = owner => annOf(owner).map(o => ({ key: o.kvAnn.key, name: o.kvAnn.name, src: o.kvAnn.src }));
+/* depois de mover as cotas: guarda o deslocamento em relação à posição publicada (coordenadas da vista) */
+function annUpdateOffset(o) {
+  const v = annView(o); if (!v) return;
+  const C = (v.kvAxo && v.kvAxo.c) || [0, 0], A = o.kvAnn.A || [0, 0], l = fabric.util.transformPoint(absCenter(o), fabric.util.invertTransform(v.calcTransformMatrix()));
+  o.kvAnn = { ...o.kvAnn, dx: l.x - (A[0] - C[0]), dy: l.y - (A[1] - C[1]) };
+}
+canvas.on('object:modified', e => {
+  if (restoring || annBusy || !e.target) return;
+  const t = e.target, list = t.type === 'activeSelection' ? t.getObjects() : [t], inSel = new Set(list);
+  list.forEach(o => { if (o.kvAnn) annUpdateOffset(o); });
+  list.filter(o => o.kvAxo && o.kvAxo.id).forEach(v => {
+    const anns = annOf(v.kvId); if (!anns.length || anns.some(a => inSel.has(a))) return;   // moveram juntas: nada a refazer
+    annSync(v, annSetsOf(v.kvId), null).then(() => commit());   // vista movida/escalada/girada: cotas acompanham (texto mantém o corpo em mm)
+  });
+});
+/* vista apagada: apaga as cotas dela */
+canvas.on('object:removed', e => {
+  const v = e.target; if (annBusy || restoring || !v || !v.kvAxo || !v.kvAxo.id || !v.kvId) return;
+  setTimeout(() => { if (canvas.getObjects().includes(v) || restoring) return; const a = annOf(v.kvId); if (!a.length) return; annBusy = true; a.forEach(o => canvas.remove(o)); annBusy = false; canvas.requestRenderAll(); commit(); }, 0);
+});
+async function annApply(sel, fn) {
+  const owners = [...new Set(sel.map(o => o.kvAnn.owner))], ids = sel.map(o => o.kvId);
+  sel.forEach(fn);
+  for (const ow of owners) { const v = canvas.getObjects().find(x => x.kvId === ow && x.kvAxo); if (v) await annSync(v, annSetsOf(ow), null); }
+  const re = canvas.getObjects().filter(o => ids.includes(o.kvId));
+  if (re.length === 1) canvas.setActiveObject(re[0]); else if (re.length) canvas.setActiveObject(new fabric.ActiveSelection(re, { canvas }));
+  canvas.requestRenderAll(); commit(); refreshPanel();
+}
+const annSel = () => canvas.getActiveObjects().filter(o => o.kvAnn);
+function refreshAnnPanel() {
+  const sel = annSel(), on = sel.length > 0 && sel.length === canvas.getActiveObjects().length;
+  show('#sec-ann', on); if (!on) return;
+  const a = sel[0].kvAnn, v = annView(sel[0]);
+  $('#ann-info').textContent = (sel.length > 1 ? `${sel.length} conjuntos de cotas` : `“${a.name}”`) + (v ? ` · vinculadas a ${v.kvAxo.name}` : ' · vista não encontrada nesta prancha');
+  const ae = document.activeElement; if (ae !== $('#ann-mm')) $('#ann-mm').value = a.mm || a.base || '';
+}
+$('#ann-mm').onchange = e => { const v = parseFloat(String(e.target.value).replace(',', '.')); const sel = annSel(); if (!sel.length) return; annApply(sel, o => { o.kvAnn = { ...o.kvAnn, mm: v > 0 ? v : null }; }); };
+$('#ann-mm-reset').onclick = () => { const sel = annSel(); if (sel.length) annApply(sel, o => { o.kvAnn = { ...o.kvAnn, mm: null }; }); };
+$('#ann-pos-reset').onclick = () => { const sel = annSel(); if (sel.length) annApply(sel, o => { o.kvAnn = { ...o.kvAnn, dx: 0, dy: 0 }; }); };
+function refreshAxoAnnList() {
+  const a = canvas.getActiveObject(), box = $('#axo-ann-list'); if (!box) return;
+  const anns = a && a.kvAxo && a.kvId ? annOf(a.kvId) : [];
+  $('#axo-ann-box').hidden = !anns.length; box.innerHTML = '';
+  anns.forEach(o => {
+    const l = document.createElement('label'); l.className = 'check';
+    l.innerHTML = `<input type="checkbox"${o.kvHidden ? '' : ' checked'}> ${escapeHtml(o.kvAnn.name)}`;
+    l.firstChild.onchange = ev => { o.kvHidden = !ev.target.checked; applyObjState(o); canvas.requestRenderAll(); commit(); try { scheduleLayers(); } catch (e) {} };
+    box.appendChild(l);
+  });
+}
+const _annRefreshPanel = refreshPanel; refreshPanel = function () { _annRefreshPanel.apply(this, arguments); try { refreshAnnPanel(); refreshAxoAnnList(); } catch (e) {} };
+window.__kvAxoTest = { axoInsertData, axoReplace, axoSnapPts, axoObjs, axoSplit, annSync, annOf }; // diagnóstico/testes
 
 /* ---------------- Inicialização ---------------- */
 applyTheme();
