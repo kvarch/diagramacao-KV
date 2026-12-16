@@ -1250,7 +1250,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V125 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V126 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1311,7 +1311,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V125 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V126 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -10202,17 +10202,32 @@ function annStates(owner) {
 async function annSync(view, sets, states) {
   if (!view || !view.kvId) return [];
   states = states || annStates(view.kvId);
-  const old = annOf(view.kvId), act = canvas.getActiveObjects();
-  if (old.some(o => act.includes(o))) canvas.discardActiveObject();
-  annBusy = true; old.forEach(o => canvas.remove(o)); annBusy = false;
-  let idx = canvas.getObjects().indexOf(view) + 1; const out = [];
+  /* V126: monta tudo antes e troca cada conjunto NO MESMO LUGAR da pilha (ordem definida pelo usuário é mantida
+     ao republicar/atualizar a vista); conjuntos novos entram logo acima do conjunto mais alto desta vista */
+  const built = [];
   for (const s of sets) {
     const st = states[s.key] || {};
     const g = await annBuild(view, { key: s.key, name: s.name, src: s.src, dx: st.dx || 0, dy: st.dy || 0, mm: st.mm || null });
     if (!g) continue;
     g.kvId = st.kvId || uid(); g.kvHidden = !!st.hidden; g.kvLocked = !!st.locked; if (st.below) g.kvBelow = st.below;
-    canvas.insertAt(g, idx++); applyObjState(g); g.setCoords(); out.push(g);
+    built.push(g);
   }
+  const old = annOf(view.kvId), act = canvas.getActiveObjects(), out = [];
+  if (old.some(o => act.includes(o))) canvas.discardActiveObject();
+  const byKey = new Map(old.map(o => [o.kvAnn.key, o])), used = new Set();
+  annBusy = true;
+  built.forEach(g => {
+    const o = byKey.get(g.kvAnn.key);
+    if (o && !used.has(o)) { const i = canvas.getObjects().indexOf(o); used.add(o); canvas.remove(o); canvas.insertAt(g, i); }
+    else {
+      const objs = canvas.getObjects(), mine = objs.filter(x => (x.kvAnn && x.kvAnn.owner === view.kvId && !used.has(x)) || out.includes(x));
+      const top = Math.max(objs.indexOf(view), ...mine.map(x => objs.indexOf(x)));
+      canvas.insertAt(g, top + 1);
+    }
+    applyObjState(g); g.setCoords(); out.push(g);
+  });
+  old.filter(o => !used.has(o)).forEach(o => canvas.remove(o));
+  annBusy = false;
   invalidateSnap(); canvas.requestRenderAll(); try { scheduleLayers(); } catch (e) {}
   return out;
 }
