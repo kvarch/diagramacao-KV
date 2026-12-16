@@ -734,6 +734,9 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
       <section class="section" id="sec-axo" hidden>
         <h2>Vista da Axonometria</h2>
         <p class="hint" id="axo-obj-info"></p>
+        <div class="field"><label for="axo-obj-scale">Escala no papel</label><select id="axo-obj-scale"><option value="">Livre (sem escala)</option><option value="50">1:50</option><option value="100">1:100</option><option value="200">1:200</option><option value="250">1:250</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="other">Outra…</option></select></div>
+        <div class="field" id="axo-obj-scale-n-row" hidden><label for="axo-obj-scale-n">Escala 1 : N</label><input type="number" id="axo-obj-scale-n" min="1" step="1" placeholder="ex.: 750"></div>
+        <p class="hint" id="axo-obj-scale-info" role="status"></p>
         <label class="check"><input type="checkbox" id="axo-obj-auto"> Atualizar automaticamente</label>
         <div class="btn-grid">
           <button class="btn" id="axo-obj-update">Atualizar agora</button>
@@ -992,6 +995,8 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
           <button class="btn" id="axo-check">Verificar atualizações</button>
         </div>
         <ul class="list" id="axo-list"></ul>
+        <div class="field"><label for="axo-scale-new">Escala ao inserir</label><select id="axo-scale-new"><option value="">Ajustar à folha (sem escala)</option><option value="50">1:50</option><option value="100">1:100</option><option value="200">1:200</option><option value="250">1:250</option><option value="500">1:500</option><option value="1000">1:1000</option><option value="other">Outra…</option></select></div>
+        <div class="field" id="axo-scale-new-n-row" hidden><label for="axo-scale-new-n">Escala 1 : N</label><input type="number" id="axo-scale-new-n" min="1" step="1" placeholder="ex.: 750"></div>
         <label class="check"><input type="checkbox" id="axo-auto-new" checked> Novas vistas inseridas com atualização automática</label>
         <p class="info"><strong>Automática</strong>: a cada 45 s o app confere se a vista foi republicada pela Axonometria e troca o desenho, mantendo largura, posição e rotação. <strong>Fixa</strong>: só avisa que existe versão nova. Para editar as partes, selecione a vista e use <strong>Desvincular</strong>.</p>
       </section>
@@ -1245,7 +1250,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V120 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V121 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1306,7 +1311,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V120 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V121 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -9834,10 +9839,14 @@ async function axoInsertData(d, auto) {
   const sp = axoSplit(d.svg);
   const g = await axoGroup(sp.main); if (!g) throw new Error('o desenho publicado não tem elementos vetoriais');
   await axoAttachSvg(g, sp.main);
+  const meta = axoScaleMeta(d.svg, d), N0 = axoNewScaleN();
   const ia = innerArea(), k = Math.min(ia.width * 0.8 / g.width, ia.height * 0.8 / g.height);
-  g.scale(k); const c = viewCenter(); g.setPositionByOrigin(new fabric.Point(c.x, c.y), 'center', 'center');
+  if (N0 && meta.upm) g.scale(axoScaleFor(meta, N0)); else g.scale(k);
+  const c = viewCenter(); g.setPositionByOrigin(new fabric.Point(c.x, c.y), 'center', 'center');
   g.kvSvg = true; g.objectCaching = true;
-  g.kvAxo = { id: d.id, name: d.name, rev: d.rev, auto: !!auto, savedAt: d.savedAt, savedBy: d.savedBy, c: g.__svgC };
+  g.kvAxo = { id: d.id, name: d.name, rev: d.rev, auto: !!auto, savedAt: d.savedAt, savedBy: d.savedBy, c: g.__svgC, upm: meta.upm, k: meta.k, proj: meta.proj, skind: meta.kind, N: N0 && meta.upm ? N0 : null };
+  if (N0 && !meta.upm) toast('Esta vista foi publicada sem escala (Axonometria anterior à V88): inserida ajustada à folha.', true);
+  else if (N0 && (g.getScaledWidth() > ia.width || g.getScaledHeight() > ia.height)) toast(`Na escala 1:${N0} a vista é maior que a área útil da folha.`, true);
   g.kvName = 'Axonometria · ' + d.name;
   addUser(g, 'Axonometria', true); syncAxoAuto();
   if (sp.sets.length) { await annSync(g, sp.sets, {}); canvas.setActiveObject(g); canvas.requestRenderAll(); commit(); }
@@ -9855,12 +9864,14 @@ async function axoReplace(old, d) {
   const sp = axoSplit(d.svg), states = annStates(old.kvId);
   const g = await axoGroup(sp.main); if (!g) return false;
   await axoAttachSvg(g, sp.main);
-  const c = old.getCenterPoint(), w = old.getScaledWidth();
-  g.scale(w / g.width); g.set({ angle: old.angle || 0, flipX: !!old.flipX, flipY: !!old.flipY, opacity: old.opacity ?? 1 });
+  const c = old.getCenterPoint(), w = old.getScaledWidth(), meta = axoScaleMeta(d.svg, d), N = old.kvAxo && old.kvAxo.N;
+  g.scale(N && meta.upm ? axoScaleFor(meta, N) : w / g.width);   // com escala definida: reaplica 1:N com o upm novo
+  g.set({ angle: old.angle || 0, flipX: !!old.flipX, flipY: !!old.flipY, opacity: old.opacity ?? 1 });
   g.setPositionByOrigin(c, 'center', 'center');
   PROPS.forEach(p => { if (p !== 'kvAxo' && old[p] !== undefined) g[p] = old[p]; });
   g.kvSvg = true; g.objectCaching = true;
-  g.kvAxo = { ...old.kvAxo, name: d.name, rev: d.rev, savedAt: d.savedAt, savedBy: d.savedBy, newRev: null, newAt: null, newBy: null, missing: false, c: g.__svgC };
+  g.kvAxo = { ...old.kvAxo, name: d.name, rev: d.rev, savedAt: d.savedAt, savedBy: d.savedBy, newRev: null, newAt: null, newBy: null, missing: false, c: g.__svgC,
+    upm: meta.upm, k: meta.k, proj: meta.proj, skind: meta.kind, N: N && meta.upm ? N : (N || null) };
   const wasActive = canvas.getActiveObject() === old, idx = canvas.getObjects().indexOf(old);
   annBusy = true; canvas.remove(old); canvas.insertAt(g, idx); annBusy = false; g.setCoords(); applyObjState(g);
   await annSync(g, sp.sets, states);   // cotas: recriadas da nova publicação, reaplicando os ajustes feitos aqui (por chave do conjunto)
@@ -9966,6 +9977,7 @@ function refreshAxoPanel() {
   const X = a.kvAxo;
   $('#axo-obj-info').textContent = `“${X.name}” · publicada ${[X.savedBy, axoWhen(X.savedAt)].filter(Boolean).join(', ')}` + (X.missing ? ' · não está mais publicada na Axonometria' : X.newRev ? ` · há versão nova (${[X.newBy, axoWhen(X.newAt)].filter(Boolean).join(', ')})` : '');
   $('#axo-obj-auto').checked = !!X.auto;
+  refreshAxoScale(a);
 }
 const _axoRefreshPanel = refreshPanel; refreshPanel = function () { _axoRefreshPanel.apply(this, arguments); try { refreshAxoPanel(); } catch (e) {} };
 const _axoSyncGv = syncGvAuto; syncGvAuto = function () { _axoSyncGv.apply(this, arguments); syncAxoAuto(); };
@@ -9980,6 +9992,87 @@ $('#axo-obj-unlink').onclick = () => {
   commit(); refreshPanel(); syncAxoAuto();
   toast('Vista desvinculada: as partes agora são objetos comuns do Pranchas, editáveis, e não recebem mais atualizações.');
 };
+
+/* ---------------- Escala das vistas (V121) ----------------
+   Axonometria ≥ V88: <svg data-kv-upm data-kv-proj data-kv-scale>; na entrada da vista: upm e scale {upm, kind, exact}.
+   mm no papel = (unidades do SVG / upm) × 1000 / N. A escala 1:N fica em kvAxo.N e é reaplicada a cada republicação. */
+function axoScaleMeta(svg, d) {
+  const m = /<svg\b[^>]*>/i.exec(svg || ''), tag = m ? m[0] : '';
+  const at = n => { const r = new RegExp('\\s' + n + '\\s*=\\s*"([^"]*)"', 'i').exec(tag) || new RegExp("\\s" + n + "\\s*=\\s*'([^']*)'", 'i').exec(tag); return r ? r[1] : null; };
+  let upm = parseFloat(at('data-kv-upm')); if (!(upm > 0)) upm = parseFloat(d && (d.upm || (d.scale && d.scale.upm)));
+  const proj = at('data-kv-proj') || null, kind = at('data-kv-scale') || (d && d.scale && d.scale.kind) || null;
+  const vb = (at('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  const un = v => { if (v == null || v === '') return NaN; try { return fabric.util.parseUnit(v); } catch (e) { return parseFloat(v); } };
+  const W = un(at('width')), H = un(at('height'));
+  let k = 1;   // unidades do Fabric por unidade do viewBox (o Fabric aplica width/height × viewBox ao importar)
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    const sx = W > 0 ? W / vb[2] : (H > 0 ? H / vb[3] : 1), sy = H > 0 ? H / vb[3] : sx;
+    k = /^none/i.test(at('preserveAspectRatio') || '') ? sx : Math.min(sx, sy);
+  }
+  return { upm: upm > 0 ? upm : null, proj, kind, k: k > 0 ? k : 1 };
+}
+const axoScaleFor = (meta, N) => mm2pt(1000 / (meta.upm * N)) / (meta.k || 1);
+function axoMetaOf(g) {
+  const X = g.kvAxo || {};
+  if (X.upm) return { upm: X.upm, k: X.k || 1, proj: X.proj, kind: X.skind };
+  if (g.__kvSvg) { const m = axoScaleMeta(g.__kvSvg); if (m.upm) { g.kvAxo = { ...X, upm: m.upm, k: m.k, proj: m.proj, skind: m.kind }; return m; } }
+  return null;
+}
+const axoEffN = (g, meta) => { const q = fabric.util.qrDecompose(g.calcTransformMatrix()); return 1000 / (meta.upm * pt2mm(Math.abs(q.scaleX) * (meta.k || 1))); };
+const fmtN = n => n >= 100 ? Math.round(n).toLocaleString('pt-BR') : (Math.round(n * 10) / 10).toLocaleString('pt-BR');
+async function axoApplyScale(g, N) {
+  const meta = axoMetaOf(g); if (!meta) return false;
+  const c = g.getCenterPoint();
+  if (N) { const s = axoScaleFor(meta, N); g.set({ scaleX: s, scaleY: s }); g.setPositionByOrigin(c, 'center', 'center'); g.setCoords(); }
+  g.kvAxo = { ...g.kvAxo, N: N || null };
+  if (annOf(g.kvId).length) await annSync(g, annSetsOf(g.kvId), null);   // cotas acompanham (corpo do texto em mm mantido)
+  invalidateSnap(); canvas.setActiveObject(g); canvas.requestRenderAll(); commit(); refreshPanel();
+  return true;
+}
+const SCALE_STD = ['50', '100', '200', '250', '500', '1000'];
+function refreshAxoScale(g) {
+  const sel = $('#axo-obj-scale'), row = $('#axo-obj-scale-n-row'), inp = $('#axo-obj-scale-n'), info = $('#axo-obj-scale-info');
+  const meta = axoMetaOf(g), N = g.kvAxo.N;
+  sel.disabled = inp.disabled = !meta;
+  if (document.activeElement !== sel) sel.value = !N ? '' : SCALE_STD.includes(String(N)) ? String(N) : 'other';
+  row.hidden = sel.value !== 'other'; if (document.activeElement !== inp && N && !SCALE_STD.includes(String(N))) inp.value = N;
+  const msg = [];
+  if (!meta) msg.push('Esta vista foi publicada sem escala. Republique na KV Axonometria V88 ou mais nova para poder escolher 1:N.');
+  else {
+    if (!N) msg.push(`Sem escala definida · na folha agora ≈ 1:${fmtN(axoEffN(g, meta))}`);
+    if (meta.kind === 'aproximada') msg.push('⚠ Escala aproximada: axonometria — só as medidas paralelas à tela ficam em escala.');
+    else if (meta.kind === 'sem') msg.push('⚠ Sem escala real: perspectiva ou oblíqua — a escala serve só como referência de tamanho.');
+  }
+  info.textContent = msg.join(' ');
+}
+function axoNewScaleN() {
+  const v = $('#axo-scale-new').value; if (!v) return null;
+  const n = v === 'other' ? parseFloat(String($('#axo-scale-new-n').value).replace(',', '.')) : parseFloat(v);
+  return n > 0 ? n : null;
+}
+$('#axo-obj-scale').onchange = e => {
+  const g = canvas.getActiveObject(); if (!g || !g.kvAxo) return;
+  const v = e.target.value; $('#axo-obj-scale-n-row').hidden = v !== 'other';
+  if (v === 'other') { $('#axo-obj-scale-n').focus(); return; }
+  axoApplyScale(g, v ? parseFloat(v) : null).then(ok => { if (ok && v) toast(`Vista em 1:${v}.`); });
+};
+$('#axo-obj-scale-n').onchange = e => {
+  const g = canvas.getActiveObject(), n = parseFloat(String(e.target.value).replace(',', '.')); if (!g || !g.kvAxo || !(n > 0)) return;
+  axoApplyScale(g, n).then(ok => { if (ok) toast(`Vista em 1:${fmtN(n)}.`); });
+};
+$('#axo-scale-new').onchange = e => { $('#axo-scale-new-n-row').hidden = e.target.value !== 'other'; try { localStorage.setItem('kv-pranchas-axo-scale', e.target.value); } catch (err) {} };
+$('#axo-scale-new-n').onchange = e => { try { localStorage.setItem('kv-pranchas-axo-scale-n', e.target.value); } catch (err) {} };
+try { const v = localStorage.getItem('kv-pranchas-axo-scale'); if (v != null) { $('#axo-scale-new').value = v; $('#axo-scale-new-n-row').hidden = v !== 'other'; } const n = localStorage.getItem('kv-pranchas-axo-scale-n'); if (n) $('#axo-scale-new-n').value = n; } catch (e) {}
+/* redimensionada à mão pelas alças: deixa de estar em escala (avisa) */
+canvas.on('object:modified', e => {
+  if (restoring || !e.target) return;
+  const list = e.target.type === 'activeSelection' ? e.target.getObjects() : [e.target];
+  list.forEach(g => {
+    if (!g.kvAxo || !g.kvAxo.N) return; const meta = axoMetaOf(g); if (!meta) return;
+    const eff = axoEffN(g, meta);
+    if (Math.abs(eff - g.kvAxo.N) / g.kvAxo.N > 0.002) { const was = g.kvAxo.N; g.kvAxo = { ...g.kvAxo, N: null }; toast(`A vista foi redimensionada e saiu da escala 1:${fmtN(was)} (agora ≈ 1:${fmtN(eff)}). Escolha a escala de novo em Objeto › Vista da Axonometria.`, true); refreshPanel(); }
+  });
+});
 
 /* ---------------- Cotas da Axonometria como objetos próprios (V117) ----------------
    Contrato (Axonometria ≥ V70): <g id="L_Cotas" data-kv-ann-root="1"> com um <g data-kv-ann-set="<chave>" data-name="Cotas · <nome>">
