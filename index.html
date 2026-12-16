@@ -1245,7 +1245,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V118 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V120 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1306,7 +1306,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V118 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V120 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -1322,7 +1322,7 @@ const fmt = (v, d = 1) => Number(v).toLocaleString('pt-BR', { minimumFractionDig
 const PLACEHOLDER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const BRAND = '#00ACCD';
 const GAP = mm2pt(30);
-const PROPS = ['kvId','kvName','kvLib','kvLink','kvAxo','kvAnn','kvHatch','kvOutline','kvCall','kvNoFill','kvCallPart','kvCallId','kvCallMeta','kvLocked','kvHidden','kvSym','kvGeo','kvBelow','kvIcon','kvSvg','kvPdf','kvLostSrc','kvDashK','kvGapK','headAngle','kvClipRings','kvBool','boxFill','boxStroke','boxStrokeWidth','boxDash','boxPad','boxShape','boxSize','tagFlipX','tagFlipY','tagH','kvDash','kvNatW','kvNatH','headSize','arrowStart','arrowEnd','selectable','evented','hasControls',
+const PROPS = ['kvId','kvName','kvSwPrev','kvLib','kvLink','kvAxo','kvAnn','kvHatch','kvOutline','kvCall','kvNoFill','kvCallPart','kvCallId','kvCallMeta','kvLocked','kvHidden','kvSym','kvGeo','kvBelow','kvIcon','kvSvg','kvPdf','kvLostSrc','kvDashK','kvGapK','headAngle','kvClipRings','kvBool','boxFill','boxStroke','boxStrokeWidth','boxDash','boxPad','boxShape','boxSize','tagFlipX','tagFlipY','tagH','kvDash','kvNatW','kvNatH','headSize','arrowStart','arrowEnd','selectable','evented','hasControls',
   'lockMovementX','lockMovementY','lockRotation','lockScalingX','lockScalingY','strokeUniform','hoverCursor','objectCaching'];
 
 /* ---------------- Ícones (traço Lucide 1.5px) ---------------- */
@@ -1570,7 +1570,7 @@ function innerArea(s) {
 }
 
 /* Estilo padrão (editado na barra contextual quando nada está selecionado) */
-const defStyle = { stroke: 'rgba(0,0,0,1)', fill: 'rgba(0,172,205,0.35)', strokeMm: 0.35, dash: 'solid', dashK: 1, gapK: 1, headAngle: null, opacity: 1, headMm: 4, arrowStart: 'none', arrowEnd: 'triangle', lineStart: 'none', lineEnd: 'none' };
+const defStyle = { stroke: 'rgba(0,0,0,1)', fill: 'rgba(0,172,205,1)', strokeMm: 0.35, dash: 'solid', dashK: 1, gapK: 1, headAngle: null, opacity: 1, headMm: 4, arrowStart: 'none', arrowEnd: 'triangle', lineStart: 'none', lineEnd: 'none' };
 const defText = { boxFill: '', boxStroke: '', boxStrokeWidth: 0, boxDash: 'solid', boxPad: 0, boxShape: 'rect', padding: 0, paraSpace: 0, fontFamily: 'Hind', fontSize: 14, fill: 'rgba(0,0,0,1)', fontWeight: 'normal', fontStyle: 'normal', underline: false, textAlign: 'left', lineHeight: 1.16, charSpacing: 0 };
 /* Tipos de linha (múltiplos da espessura; 0 = ponto) */
 const DASHES = [
@@ -1607,9 +1607,9 @@ function dashArr(name, sw, dk, gk) {
 }
 const capFor = name => (DASH_BY[name] && DASH_BY[name][3] && DASH_BY[name][3].includes(0)) ? 'round' : 'butt';
 function styleFor(kind) {
-  const sw = mm2pt(defStyle.strokeMm);
+  const sw = mm2pt(defStyle.strokeMm), on = !!defStyle.stroke;
   return {
-    stroke: defStyle.stroke || null, strokeWidth: sw, fill: kind === 'open' ? '' : defStyle.fill, opacity: defStyle.opacity,
+    stroke: defStyle.stroke || null, strokeWidth: on ? sw : 0, ...(on ? {} : { kvSwPrev: sw }), fill: kind === 'open' ? '' : defStyle.fill, opacity: defStyle.opacity,
     strokeDashArray: dashArr(defStyle.dash, sw, defStyle.dashK, defStyle.gapK), kvDash: defStyle.dash, kvDashK: defStyle.dashK || 1, kvGapK: defStyle.gapK || 1, strokeUniform: true,
     strokeLineCap: capFor(defStyle.dash), strokeLineJoin: 'miter', strokeMiterLimit: 8
   };
@@ -6205,6 +6205,61 @@ const LIB_LEAF_KEYS = ['fill', 'stroke', 'strokeWidth', 'strokeDashArray', 'stro
   };
 })();
 
+/* ---------------- Vistas da Axonometria compactas (V119) ----------------
+   Uma vista na folha tem milhares de peças; guardadas uma a uma, deixavam o arquivo da equipe com dezenas de MB
+   (download estourando o tempo em computadores mais lentos, abertura pesada). Agora a vista é guardada como o SVG
+   publicado, comprimido (gzip), mais só as cores/traços alterados aqui (por índice da peça). Ao abrir, é remontada. */
+const AXO_Z_CACHE = new Map();
+async function gzB64(str) { const st = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip')); return b64(await new Response(st).arrayBuffer()); }
+async function gunzipB64(z) {
+  if (AXO_Z_CACHE.has(z)) return AXO_Z_CACHE.get(z);
+  const st = new Blob([unb64(z)]).stream().pipeThrough(new DecompressionStream('gzip')); const svg = await new Response(st).text();
+  if (AXO_Z_CACHE.size > 40) AXO_Z_CACHE.delete(AXO_Z_CACHE.keys().next().value);
+  AXO_Z_CACHE.set(z, svg); return svg;
+}
+const axoLeafSt = x => { const st = {}; LIB_LEAF_KEYS.forEach(k => { const v = x[k]; if (v !== undefined && v !== null) st[k] = Array.isArray(v) ? v.slice() : (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v); }); return st; };
+function axoMarkOrig(g, from) { const src = from ? from._objects : g._objects; g._objects.forEach((x, i) => { x.__kvO = JSON.stringify(axoLeafSt(src[i] || x)); }); }
+async function axoAttachSvg(g, svg) { try { g.__kvZ = await gzB64(svg); g.__kvSvg = svg; } catch (e) { g.__kvZ = null; console.warn('[axonometria] compressão indisponível', e); } }
+(() => {
+  const to0 = fabric.Group.prototype.toObject, from0 = fabric.Group.fromObject;
+  fabric.Group.prototype.toObject = function (props) {
+    if (this.__kvRaw) return JSON.parse(JSON.stringify(this.__kvRaw));   // vista que não pôde ser remontada: devolve o que veio, sem perder nada
+    if (!(this.type === 'group' && this.kvAxo && this.__kvZ && this._objects.length && this._objects.every(x => x.__kvO))) return to0.call(this, props);
+    const o = fabric.Object.prototype.toObject.call(this, props), L = {};
+    this._objects.forEach((x, i) => {
+      const cur = axoLeafSt(x), cs = JSON.stringify(cur); if (cs === x.__kvO) return;
+      const o0 = JSON.parse(x.__kvO), d = {};
+      new Set([...Object.keys(cur), ...Object.keys(o0)]).forEach(k => { if (JSON.stringify(cur[k]) !== JSON.stringify(o0[k])) d[k] = cur[k] === undefined ? null : cur[k]; });
+      if (Object.keys(d).length) L[i] = d;
+    });
+    o.kvAxoZ = this.__kvZ; o.kvAxoN = this._objects.length; if (Object.keys(L).length) o.kvAxoLeaves = L;
+    return o;
+  };
+  fabric.Group.fromObject = function (object, callback) {
+    if (!object || !object.kvAxoZ || object.objects) return from0.call(this, object, callback);
+    const done = g => callback && callback(g);
+    const opts = { ...object }; ['kvAxoZ', 'kvAxoLeaves', 'kvAxoN', 'objects', 'type', 'version'].forEach(k => delete opts[k]);
+    const fallback = why => {   // nunca devolve vazio: um retângulo marca o lugar e o dado original é preservado
+      console.warn('[axonometria] vista não remontada:', why);
+      const g = new fabric.Group([new fabric.Rect({ width: object.width || 100, height: object.height || 100, fill: 'rgba(220,0,0,0.08)', stroke: '#c00', strokeWidth: 1, strokeDashArray: [6, 4], strokeUniform: true })]);
+      g.set(opts); g.__kvRaw = object; g.setCoords(); done(g);
+    };
+    gunzipB64(object.kvAxoZ).then(svg => axoGroup(svg).then(g => {
+      if (!g) { fallback('SVG sem elementos'); return; }
+      if (object.kvAxoN && g._objects.length !== object.kvAxoN) console.warn('[axonometria] peças diferentes do salvo', object.kvAxoN, g._objects.length);
+      axoMarkOrig(g);
+      Object.entries(object.kvAxoLeaves || {}).forEach(([i, d]) => {
+        const x = g._objects[+i]; if (!x) return; const s2 = { ...d };
+        Object.keys(s2).forEach(k => { if (s2[k] === null) s2[k] = undefined; });
+        if ('kvHatch' in s2) { x.kvHatch = s2.kvHatch; delete s2.kvHatch; }
+        x.set(s2); x.dirty = true;
+      });
+      g.set(opts); g.setCoords(); g.dirty = true; g.__kvZ = object.kvAxoZ; g.__kvSvg = svg;
+      done(g);
+    })).catch(e => fallback(e && e.message || e));
+  };
+})();
+
 /* Cores de grupos / SVG / ícones: troca cada cor presente por outra */
 function colorKey(c) { if (!c || typeof c !== 'string' || c === 'none' || c === 'transparent') return null; try { const k = new fabric.Color(c); return k.getAlpha() === 0 ? null : '#' + k.toHex().toLowerCase(); } catch (e) { return null; } }
 function leafObjects(o) { const out = []; const w = x => { if (x.type === 'group' || x.type === 'activeSelection') x.getObjects().forEach(w); else out.push(x); }; w(o); return out; }
@@ -7260,6 +7315,7 @@ async function syncPull(opts = {}) {
     try { m = await fetchJsonAtt(a); syncState.readFailing = false; syncState.readErr = ''; }
     catch (e) { syncState.readFailing = true; syncState.readErr = String(e && e.message || e).slice(0, 140); throw e; }
     if (!m || m.app !== 'kv-pranchas' || !m.parts) throw new Error('arquivo de sincronização inválido');
+    if (m.minApp && m.minApp > 119) throw new Error(`a versão da equipe foi gravada por um KV Pranchas mais novo (V${m.minApp}) — recarregue a página do Giraffe (F5) para atualizar o app`);
     if (m.project && String(m.project) !== String(projNum())) throw new Error(`o arquivo da equipe é do projeto ${m.project}, mas o app está no projeto ${projNum()} — recarregue o painel`);
     /* Cabeçalho e arquivo da equipe com versões diferentes. Normalmente é um envio em andamento (espera alguns segundos).
        Se persistir (dois envios se sobrepuseram e o par ficou desencontrado), usa o arquivo como verdade e regrava o par certo. */
@@ -7388,7 +7444,7 @@ async function syncPushRun(opts = {}) {
       if (!opts.repair && cur && Object.keys(parts).every(k => partHash(parts[k]) === (syncState.base[k] ?? null)) && Object.keys(syncState.base).every(k => k in parts)) { syncState.lastPush = Date.now(); if (opts.manual) toast('Nada novo para enviar — o projeto já está atualizado.'); return true; }
       await pushAssets(parts);
       const u = await currentUser();
-      const rev = newRev(), m = { app: 'kv-pranchas', kind: 'sync', v: 2, rev, project: projNum(), savedAt: Date.now(), device: deviceId, by: u.email, byName: u.name, parts };
+      const rev = newRev(), m = { app: 'kv-pranchas', kind: 'sync', v: 2, minApp: 119, rev, project: projNum(), savedAt: Date.now(), device: deviceId, by: u.email, byName: u.name, parts };
       /* última conferência antes de gravar */
       { const h2 = await readHeadStrict(); if (h2 && h2.rev && h2.rev !== syncState.remoteRev) { syncBusy = false; continue; } }
       await uploadAtt(SYNC_FILE, m);
@@ -7998,7 +8054,7 @@ function refreshCtx() {
   $('#lb-fill').textContent = (ctx.text && !t.some(o => !noFill(o) && !isText(o) && !isDim(o))) ? (t.some(isDim) || (!t.length && tool === 'dim') ? 'Texto' : 'Cor') : 'Preench.';
   const src = first ? {
     stroke: colorParts(firstS.stroke), fill: colorParts(isText(first) || !noFill(first) ? first.fill : (t.find(o => !noFill(o)) || {}).fill),
-    strokeMm: pt2mm(firstS.strokeWidth || 0), dash: firstS.kvDash || 'solid', dk: firstS.kvDashK || 1, gk: firstS.kvGapK || 1, opacity: first.opacity ?? 1,
+    strokeMm: pt2mm((!firstS.stroke && firstS.kvSwPrev) || firstS.strokeWidth || 0), dash: firstS.kvDash || 'solid', dk: firstS.kvDashK || 1, gk: firstS.kvGapK || 1, opacity: first.opacity ?? 1,
     headMm: pt2mm((t.find(hasHeads) || {}).headSize || mm2pt(defStyle.headMm)),
     aStart: (t.find(hasHeads) || {}).arrowStart || 'none', aEnd: (t.find(hasHeads) || {}).arrowEnd || 'none'
   } : {
@@ -8126,9 +8182,18 @@ function applyStyle(key) {
   t.forEach(o => {
     if (o.kvRole) return;
     if (o.kvKeep && ['stroke', 'fill', 'width', 'dash', 'dashk'].includes(key)) return;
-    if (key === 'stroke' && !isText(o)) { const a0 = colorParts(o.stroke); o.set('stroke', sNone ? null : rgba(sHex, a0.none ? 1 : a0.a)); }
+    if (key === 'stroke' && !isText(o)) {
+      const a0 = colorParts(o.stroke); o.set('stroke', sNone ? null : rgba(sHex, a0.none ? 1 : a0.a));
+      /* V120: sem traço = espessura zero (não ocupa espaço na caixa, no encaixe nem no alinhamento); a espessura volta ao religar */
+      if (o.type !== 'image' && !o.kvSym) {
+        const c = o.getCenterPoint();
+        if (sNone && o.strokeWidth > 0) { o.kvSwPrev = o.strokeWidth; o.set('strokeWidth', 0); }
+        else if (!sNone && !o.strokeWidth) { const sw = o.kvSwPrev || mm2pt(wMm || defStyle.strokeMm || 0.35); o.set({ strokeWidth: sw, strokeDashArray: dashArr(o.kvDash, sw, o.kvDashK, o.kvGapK) }); delete o.kvSwPrev; }
+        o.setPositionByOrigin(c, 'center', 'center');
+      }
+    }
     if (key === 'fill' && !noFill(o)) { o.set('fill', fNone ? '' : rgba(fHex, fA)); if (isText(o) && o.removeStyle) { o.removeStyle('fill'); o.initDimensions && o.initDimensions(); } }
-    if (key === 'width' && !isText(o) && o.type !== 'image') { const sw = mm2pt(wMm); o.set({ strokeWidth: sw, strokeDashArray: dashArr(o.kvDash, sw, o.kvDashK, o.kvGapK) }); }
+    if (key === 'width' && !isText(o) && o.type !== 'image') { const sw = mm2pt(wMm); if (!o.stroke && !o.kvSym) o.kvSwPrev = sw; else { const c = o.getCenterPoint(); o.set({ strokeWidth: sw, strokeDashArray: dashArr(o.kvDash, sw, o.kvDashK, o.kvGapK) }); o.setPositionByOrigin(c, 'center', 'center'); } }
     if (key === 'dash' && !isText(o) && o.type !== 'image') { o.kvDash = dash; o.set({ strokeDashArray: dashArr(dash, o.strokeWidth, o.kvDashK, o.kvGapK), strokeLineCap: capFor(dash) }); }
     if (key === 'dashk' && !isText(o) && o.type !== 'image') { o.kvDashK = dk; o.kvGapK = gk; o.set({ strokeDashArray: dashArr(o.kvDash, o.strokeWidth, dk, gk) }); }
     if (key === 'opacity') o.set('opacity', op);
@@ -9705,6 +9770,39 @@ async function axoLoadView(e) {
   if (!a) throw new Error(`o arquivo da vista “${e.name}” ainda não aparece neste computador — recarregue a página do Giraffe (F5)`);
   const d = await fetchJsonAtt(a); if (!d || !d.svg) throw new Error('vista sem desenho'); return d;
 }
+
+/* V119: vistas inseridas antes desta versão (guardadas peça a peça) passam para o formato compacto quando a vista
+   publicada ainda é a mesma revisão: confere o número de peças e o tamanho antes de trocar; as cores alteradas aqui são mantidas. */
+let axoMigBusy = false;
+async function axoMigrate() {
+  if (axoMigBusy || !syncOk || syncBusy || restoring || exporting || canvas._currentTransform || typeof CompressionStream === 'undefined') return;
+  const todo = canvas.getObjects().filter(o => o.type === 'group' && o.kvAxo && o.kvAxo.id && !o.__kvZ && !o.__kvRaw && !o.__kvMigTried);
+  if (!todo.length) return;
+  axoMigBusy = true; let n = 0;
+  try {
+    if (!axoIndex) await axoLoadIndex().catch(() => null);
+    for (const g of todo) {
+      g.__kvMigTried = true;
+      const e = axoIndex && (axoIndex.views || []).find(v => v.id === g.kvAxo.id);
+      if (!e || e.rev !== g.kvAxo.rev) continue;   // revisão diferente: fica como está (a atualização automática já grava no formato novo)
+      let d; try { d = await axoLoadView(e); } catch (err) { continue; }
+      if (!d || d.rev !== g.kvAxo.rev) continue;
+      const sp = axoSplit(d.svg);
+      for (const cand of [sp.main, d.svg]) {
+        const p = await axoGroup(cand); if (!p) continue;
+        const same = p._objects.length === g._objects.length && Math.abs(p.width - g.width) <= Math.max(0.5, g.width * 0.002) && Math.abs(p.height - g.height) <= Math.max(0.5, g.height * 0.002);
+        if (!same) continue;
+        axoMarkOrig(g, p);
+        await axoAttachSvg(g, cand);
+        if (g.__kvZ) { if (!g.kvAxo.c) g.kvAxo = { ...g.kvAxo, c: p.__svgC }; n++; }
+        break;
+      }
+    }
+  } finally { axoMigBusy = false; }
+  if (n) { axoLog(`${n} vista(s) convertida(s) para o formato compacto`); commit(); }
+}
+setTimeout(() => axoMigrate().catch(() => {}), 15000);
+setInterval(() => axoMigrate().catch(() => {}), 90000);
 function axoListRender() {
   const ul = $('#axo-list'); if (!ul) return; ul.innerHTML = '';
   const vs = (axoIndex && axoIndex.views) || [];
@@ -9728,12 +9826,14 @@ function axoGroup(svg) {
     const pre = objs[0].getCenterPoint();
     let g = fabric.util.groupSVGElements(objs, opts); if (g.type !== 'group') g = new fabric.Group([g]);
     const post = objs[0].getCenterPoint(); g.__svgC = [pre.x - post.x, pre.y - post.y];   // coordenada do SVG -> coordenada local do grupo
+    axoMarkOrig(g);
     res(g);
   }));
 }
 async function axoInsertData(d, auto) {
   const sp = axoSplit(d.svg);
   const g = await axoGroup(sp.main); if (!g) throw new Error('o desenho publicado não tem elementos vetoriais');
+  await axoAttachSvg(g, sp.main);
   const ia = innerArea(), k = Math.min(ia.width * 0.8 / g.width, ia.height * 0.8 / g.height);
   g.scale(k); const c = viewCenter(); g.setPositionByOrigin(new fabric.Point(c.x, c.y), 'center', 'center');
   g.kvSvg = true; g.objectCaching = true;
@@ -9754,6 +9854,7 @@ const axoObjs = () => canvas.getObjects().filter(o => o.kvAxo && o.kvAxo.id && !
 async function axoReplace(old, d) {
   const sp = axoSplit(d.svg), states = annStates(old.kvId);
   const g = await axoGroup(sp.main); if (!g) return false;
+  await axoAttachSvg(g, sp.main);
   const c = old.getCenterPoint(), w = old.getScaledWidth();
   g.scale(w / g.width); g.set({ angle: old.angle || 0, flipX: !!old.flipX, flipY: !!old.flipY, opacity: old.opacity ?? 1 });
   g.setPositionByOrigin(c, 'center', 'center');
