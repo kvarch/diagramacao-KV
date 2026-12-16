@@ -1250,7 +1250,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V121 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V122 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1311,7 +1311,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V121 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V122 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -5192,7 +5192,7 @@ const SYM_DEF = {
   level: { kind: 'level', style: 'planQuad', c1: 'rgba(0,0,0,1)', c2: 'rgba(255,255,255,1)', sizeMm: 4, fontPt: 10, value: '+0,00', note: '', lineMm: null, link: null }
 };
 /* Nível: em planta (círculo dividido) e em corte (triângulo sobre a linha de nível), com o valor como texto integrado */
-const LEVEL_STYLES = [['planQuad', 'Planta · círculo com quadrantes'], ['planCross', 'Planta · círculo com cruz'], ['planBox', 'Planta · valor em retângulo'], ['secHalf', 'Corte · triângulo meio cheio'], ['secFull', 'Corte · triângulo cheio'], ['secOpen', 'Corte · triângulo vazado']];
+const LEVEL_STYLES = [['planQuad', 'Planta · círculo com quadrantes'], ['planCross', 'Planta · círculo com cruz'], ['planBox', 'Planta · valor em retângulo'], ['secKV', 'Corte · padrão KV'], ['secHalf', 'Corte · triângulo meio cheio'], ['secFull', 'Corte · triângulo cheio'], ['secOpen', 'Corte · triângulo vazado']];
 function levelItems(p) {
   const it = [], c1 = p.c1, c2 = p.c2, O = { objectCaching: false }, S = mm2pt(p.sizeMm || 4), R = S / 2;
   const sw = p.lineMm > 0 ? mm2pt(p.lineMm) : Math.max(mm2pt(0.1), S * 0.035), fs = p.fontPt || 7, gap = S * 0.35;
@@ -5218,6 +5218,19 @@ function levelItems(p) {
     const N = note ? new fabric.Text(note, { fontSize: fs * 0.75, fontFamily: 'Hind', fill: c1, originX: 'left', originY: 'bottom', left: tx, top: ty - fs * 1.02, ...O }) : null;
     const xEnd = tx + Math.max(T.width, N ? N.width : 0) + gap * 0.4;
     line(-R - ext, 0, xEnd, 0); line(0, -R - ext, 0, R + ext);
+    it.push(T); if (N) it.push(N);
+    return it;
+  }
+  /* corte padrão KV (V122): triângulo retângulo cheio com a ponta no nível (y = 0) e o lado vertical alinhado ao eixo;
+     o eixo vertical sobe acima do valor; o traço horizontal sai do topo do triângulo para a direita, com o valor sobre ele */
+  if (p.style === 'secKV') {
+    const a = S / 2, H = a, T = new fabric.Text(val, { fontSize: fs, fontFamily: 'Hind', fill: c1, originX: 'left', originY: 'bottom', ...O });
+    const N = note ? new fabric.Text(note, { fontSize: fs * 0.8, fontFamily: 'Hind', fill: c1, originX: 'left', originY: 'bottom', ...O }) : null;
+    const tx = Math.max(a * 0.3, fs * 0.25) + sw, ty = -H - sw * 0.6 - fs * 0.04;
+    T.set({ left: tx, top: ty }); if (N) N.set({ left: tx, top: ty - fs * 1.02 });
+    const xEnd = tx + Math.max(T.width, N ? N.width : 0) + Math.max(a * 1.2, fs * 0.5), yTop = -H - Math.max(a * 1.9, fs * (N ? 2.2 : 1.25));
+    it.push(new fabric.Polygon([{ x: -a, y: -H }, { x: 0, y: -H }, { x: 0, y: 0 }], { fill: c1, stroke: null, strokeWidth: 0, ...O }));
+    line(0, 0, 0, yTop); line(0, -H, xEnd, -H);
     it.push(T); if (N) it.push(N);
     return it;
   }
