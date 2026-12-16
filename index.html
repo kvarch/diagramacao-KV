@@ -1250,7 +1250,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V123 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V124 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1311,7 +1311,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V123 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V124 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -5224,12 +5224,12 @@ function levelItems(p) {
   /* corte padrão KV (V122): triângulo retângulo cheio com a ponta no nível (y = 0) e o lado vertical alinhado ao eixo;
      o eixo vertical sobe acima do valor; o traço horizontal sai do topo do triângulo para a direita, com o valor sobre ele */
   if (p.style === 'secKV') {
-    const a = Math.max(S / 2, fs * 0.9), H = a, T = new fabric.Text(val,   // proporção da referência KV: largura do triângulo ≈ 1,25 × altura dos algarismos
+    const a = Math.max(S / 2, fs * 0.76), H = a, T = new fabric.Text(val,   // proporção da referência KV: largura do triângulo ≈ 1,28 × altura dos algarismos
 { fontSize: fs, fontFamily: 'Hind', fill: c1, originX: 'left', originY: 'bottom', ...O });
     const N = note ? new fabric.Text(note, { fontSize: fs * 0.8, fontFamily: 'Hind', fill: c1, originX: 'left', originY: 'bottom', ...O }) : null;
     const tx = Math.max(a * 0.3, fs * 0.25) + sw, ty = -H - sw * 0.6 - fs * 0.04;
     T.set({ left: tx, top: ty }); if (N) N.set({ left: tx, top: ty - fs * 1.02 });
-    const xEnd = tx + Math.max(T.width, N ? N.width : 0) + a * 1.4, yTop = -H - Math.max(a * 2.1, fs * (N ? 2.2 : 1.25));
+    const xEnd = tx + Math.max(T.width, N ? N.width : 0) + a * 1.0, yTop = -H - Math.max(a * 1.9, fs * (N ? 2.2 : 1.25));
     it.push(new fabric.Polygon([{ x: -a, y: -H }, { x: 0, y: -H }, { x: 0, y: 0 }], { fill: c1, stroke: null, strokeWidth: 0, ...O }));
     line(0, 0, 0, yTop); line(0, -H, xEnd, -H);
     it.push(T); if (N) it.push(N);
