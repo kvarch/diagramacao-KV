@@ -1250,7 +1250,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V126 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V129 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1311,7 +1311,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V126 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V129 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -2362,7 +2362,7 @@ function buildSnapCache(exclude) {
     }
     /* vértices só de formas vetoriais; texto, imagem e ícone usam os cantos do limite visível (os da caixa de seleção atrapalhavam) */
     if (o.type === 'kvtext' || o.type === 'image' || o.kvIcon) [[br.left, br.top], [br.left + br.width, br.top], [br.left, br.top + br.height], [br.left + br.width, br.top + br.height]].forEach(q => pts.push({ x: q[0], y: q[1] }));
-    else if (o.kvAxo && o.kvAxo.id && typeof axoSnapPts === 'function') axoSnapPts(o).forEach(p => pts.push(p));
+    else if (((o.kvAxo && o.kvAxo.id) || o.kvAnn || (o.kvSvg && o.type === 'group')) && typeof axoSnapPts === 'function') axoSnapPts(o).forEach(p => pts.push(p));   // vistas, cotas da vista e SVGs importados: vértices e meios de cada peça
     else if (!o.group) vertsOf(o).forEach(p => pts.push({ x: p.x, y: p.y }));
     pts.push({ x: br.left + br.width / 2, y: br.top + br.height / 2 });
   });
@@ -2378,6 +2378,13 @@ function buildSnapCache(exclude) {
 }
 let drawCache = null, moveCache = null, snapSelf = null;
 const invalidateSnap = () => { drawCache = null; shiftRefCache = null; };
+/* V127: Shift ao desenhar trava a direção a partir do ponto anterior (eixos, 15° ou ângulos existentes); se o cursor está
+   encaixado num ponto, o ponto é projetado nessa direção (ex.: cota horizontal até a altura de um vértice da vista) */
+function lockDir(a, raw, q) {
+  const dx = raw.x - a.x, dy = raw.y - a.y; if (Math.hypot(dx, dy) < 1e-9) return q;
+  const s = shiftAngle(Math.atan2(dy, dx)), ux = Math.cos(s.a), uy = Math.sin(s.a), t = (q.x - a.x) * ux + (q.y - a.y) * uy;
+  return { x: a.x + ux * t, y: a.y + uy * t, kind: q.kind, locked: true };
+}
 function snapPoint(p, e, extraPts) {
   const res = { x: p.x, y: p.y, kind: null };
   if (e && e.altKey) return res;
@@ -3423,12 +3430,14 @@ canvas.on('mouse:down', opt => {
   let p = snapPoint(raw, e, extra);
   switch (tool) {
     case 'line': case 'arrow': case 'rect': case 'ellipse': case 'shape': case 'measure': case 'dim':
+      /* V127: cota por dois cliques (clica no 1º ponto, solta, clica no 2º); arrastar continua funcionando */
+      if (tool === 'dim' && drawState && drawState.type === 'dim' && drawState.clicks) { if (e.shiftKey) p = lockDir(drawState.start, raw, p); drawState.cur = p; finishDraw(); return; }
       if (tool === 'measure') lastMeasure = null;
       drawState = { type: tool, start: p, cur: p, e }; break;
     case 'polyline': case 'polygon': case 'mask': case 'curve': case 'callout':
       if (tool === 'curve' && drawState && drawState.pts.length >= 3 && Math.hypot(p.x - drawState.pts[0].x, p.y - drawState.pts[0].y) * canvas.getZoom() < 10) { drawState.closed = true; finishDraw(); return; }
       if (!drawState) drawState = { type: tool, pts: [p], cur: p };
-      else { const last = drawState.pts[drawState.pts.length - 1]; if (p.kind !== 'pt') p = constrain(last, p, e); drawState.pts.push(p); }
+      else { const last = drawState.pts[drawState.pts.length - 1]; if (e.shiftKey) p = lockDir(last, raw, p); drawState.pts.push(p); }
       break;
     case 'text': createText(p); return;
   }
@@ -3444,10 +3453,8 @@ canvas.on('mouse:move', opt => {
   if (DRAW_TOOLS.includes(tool) && tool !== 'pencil') {
     let q = snapPoint(p, e, drawState && drawState.pts);
     if (drawState) {
-      if (q.kind !== 'pt') {
-        if (drawState.start && (drawState.type === 'line' || drawState.type === 'arrow' || drawState.type === 'measure' || drawState.type === 'dim')) q = constrain(drawState.start, q, e);
-        if (drawState.pts) q = constrain(drawState.pts[drawState.pts.length - 1], q, e);
-      }
+      const anc = drawState.start && ['line', 'arrow', 'measure', 'dim'].includes(drawState.type) ? drawState.start : drawState.pts ? drawState.pts[drawState.pts.length - 1] : null;
+      if (anc && e.shiftKey) q = lockDir(anc, p, q);
       drawState.cur = q; drawState.e = e;
     } else hoverSnap = q;
     drawPreview(); canvas.requestRenderAll();
@@ -3468,7 +3475,12 @@ canvas.on('mouse:up', opt => {
     if (!inside) doc.guides.splice(doc.guides.indexOf(guideDrag.g), 1);
     delete guideDrag.g.snapped; guideDrag = null; guideCache = null; canvas.selection = true; invalidateSnap(); canvas.requestRenderAll(); commit(); return;
   }
-  if (drawState && drawState.start) finishDraw();
+  if (drawState && drawState.start) {
+    if (drawState.type === 'dim' && !drawState.clicks && Math.hypot(drawState.cur.x - drawState.start.x, drawState.cur.y - drawState.start.y) * canvas.getZoom() < 6) {
+      drawState.clicks = true; status('Cota: clique no segundo ponto · Shift trava a direção · Esc cancela'); return;
+    }
+    finishDraw();
+  }
 });
 /* Tolerância de arraste: um clique com tremida de mão (<4 px) não move, escala nem gira o objeto */
 let dragGuard = null;
@@ -3995,7 +4007,7 @@ function dimCtl(idx) {
       const o = tr.target;
       if (!tr.kvDimStart) { tr.kvDimStart = vertsOf(o); snapSelf = o; invalidateSnap(); }
       const P = tr.kvDimStart.map(p => ({ ...p })), other = P[1 - idx];
-      let q = snapPoint({ x, y }, e, [other]); if (e.shiftKey && q.kind !== 'pt') q = constrain(other, q, { shiftKey: true });
+      let q = snapPoint({ x, y }, e, [other]); if (e.shiftKey) q = lockDir(other, { x, y }, q);
       P[idx] = { x: q.x, y: q.y }; dimSetPoints(o, P[0], P[1]); return true;
     },
     actionName: 'modifyDim', cursorStyle: 'crosshair', sizeX: 14, sizeY: 14
@@ -5428,18 +5440,23 @@ function insertSymbol(kind, style) {
   if (p.link) status(kind === 'north' ? 'Norte vinculado à orientação da vista' : `Escala vinculada à vista: 1:${fmtInt(p.N)}`);
 }
 function rebuildSymbol(old, patch, keepSel = true) {
-  const p = { ...old.kvSym, ...(patch || {}) };
+  const p = { ...old.kvSym, ...(patch || {}) }, unscale = !!p._unscale; delete p._unscale;
   const idx = canvas.getObjects().indexOf(old); if (idx < 0) return old;
   const c = absCenter(old), wasActive = canvas.getActiveObject() === old;
-  const g = buildSymbolGroup(p);
+  /* V128: nível — o ponto do nível (ponta do triângulo) fica parado ao trocar o valor/tamanho do texto; antes o símbolo
+     era recentrado pela caixa toda (que cresce com o texto) e a ponta escorregava */
+  let tip = null;
+  if (p.kind === 'level') { try { const ref = buildSymbolGroup({ ...old.kvSym }), rc = ref.getCenterPoint(); tip = fabric.util.transformPoint({ x: -rc.x, y: -rc.y }, old.calcTransformMatrix()); } catch (e) {} }
+  const g = buildSymbolGroup(p), nc0 = g.getCenterPoint();
   const img = imgById(p.link);
   g.set({
-    scaleX: p.kind === 'north' || p.kind === 'level' ? old.scaleX : 1, scaleY: p.kind === 'north' || p.kind === 'level' ? old.scaleY : 1,
+    scaleX: (p.kind === 'north' || p.kind === 'level') && !unscale ? old.scaleX : 1, scaleY: (p.kind === 'north' || p.kind === 'level') && !unscale ? old.scaleY : 1,
     angle: p.kind === 'north' && img && img.kvGeo ? northAngleFor(img) : old.angle,
     opacity: old.opacity, kvId: old.kvId, kvName: old.kvName, kvLocked: old.kvLocked, kvHidden: old.kvHidden
   });
   if (p.kind === 'level' && old.kvName && /^Nível/.test(old.kvName)) g.kvName = symbolName(p);
   g.setPositionByOrigin(new fabric.Point(c.x, c.y), 'center', 'center');
+  if (tip) { const at = fabric.util.transformPoint({ x: -nc0.x, y: -nc0.y }, g.calcTransformMatrix()); g.setPositionByOrigin(new fabric.Point(c.x + tip.x - at.x, c.y + tip.y - at.y), 'center', 'center'); }
   restoring = true; canvas.remove(old); canvas.insertAt(g, idx); restoring = false;
   applyObjState(g);
   if (wasActive && keepSel) canvas.setActiveObject(g);
@@ -5455,6 +5472,13 @@ function updateLinkedSymbols(img) {
 /* Escala gráfica redimensionada pelas alças: vira novo comprimento/altura, mantendo a escala correta */
 function onSymbolModified(t) {
   const p = t.kvSym;
+  /* V129: nível redimensionado pelas alças — a escala vira definição (corpo do texto, tamanho e traço); assim o painel mostra o
+     tamanho real e editar o valor depois não volta o texto ao tamanho antigo */
+  if (p.kind === 'level' && Math.abs(Math.abs(t.scaleX) - 1) > 1e-3 && Math.abs(t.scaleX - t.scaleY) < 1e-3) {
+    const k = Math.abs(t.scaleX), patch = { fontPt: Math.round(clamp((p.fontPt || 7) * k, 3, 72) * 10) / 10, sizeMm: Math.round(clamp((p.sizeMm || 4) * k, 1, 60) * 100) / 100, _unscale: true };
+    if (p.lineMm > 0) patch.lineMm = Math.round(clamp(p.lineMm * k, 0.05, 10) * 100) / 100;
+    return rebuildSymbol(t, patch);
+  }
   if (p.kind === 'scale' && (Math.abs(t.scaleX - 1) > 1e-3 || Math.abs(t.scaleY - 1) > 1e-3)) {
     const patch = {};
     if (p.style !== 'numeric' && p._total) patch.lengthM = niceLen(p._total * Math.abs(t.scaleX) * 1.0001);
