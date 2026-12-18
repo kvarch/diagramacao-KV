@@ -743,6 +743,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
           <button class="btn" id="axo-obj-unlink">Desvincular</button>
         </div>
         <button class="btn block" id="axo-snap-diag" style="margin-top:6px" title="Mostra quantos pontos de encaixe esta vista tem e por que algo pode não estar encaixando">Diagnóstico de encaixe</button>
+        <button class="btn block" id="axo-dl-svg" style="margin-top:6px" title="Baixa o desenho desta vista como veio da Axonometria (SVG), para analisar problemas de exportação">Baixar SVG da vista</button>
         <pre class="info" id="axo-snap-out" hidden style="white-space:pre-wrap;font-size:11px;user-select:text;max-height:220px;overflow:auto"></pre>
         <div id="axo-ann-box" hidden>
           <h3 style="margin:12px 0 4px;font-size:12px;font-weight:600">Cotas da vista</h3>
@@ -1255,7 +1256,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V133 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V134 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1316,7 +1317,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V133 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V134 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -10098,6 +10099,14 @@ function axoSnapReport(o) {
   return L.join('\n');
 }
 /* painel do objeto */
+$('#axo-dl-svg').onclick = async () => {
+  const a = canvas.getActiveObject(); if (!a || !a.kvAxo) return;
+  let svg = a.__kvSvg;
+  if (!svg) { try { if (!axoIndex) await axoLoadIndex(); const e = (axoIndex.views || []).find(v => v.id === a.kvAxo.id); if (e) { const d = await axoLoadView(e); svg = d && d.svg; } } catch (e) {} }
+  if (!svg) { const b = a.getBoundingRect(true, true); svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.left} ${b.top} ${b.width} ${b.height}">${a.toSVG()}</svg>`; }
+  download(new Blob([svg], { type: 'image/svg+xml' }), (a.kvAxo.name || 'vista').replace(/[^\p{L}\p{N} ._-]+/gu, '') + ' rev' + (a.kvAxo.rev || '') + '.svg');
+  toast('SVG da vista baixado.');
+};
 $('#axo-snap-diag').onclick = async () => { const a = canvas.getActiveObject(); if (!a || !a.kvAxo) return; const t = axoSnapReport(a), out = $('#axo-snap-out'); out.hidden = false; out.textContent = t; try { await navigator.clipboard.writeText(t); toast('Diagnóstico copiado — cole na conversa.'); } catch (e) {} };
 function refreshAxoPanel() {
   const a = canvas.getActiveObject(), on = !!(a && a.kvAxo && a.kvAxo.id && canvas.getActiveObjects().length === 1);
