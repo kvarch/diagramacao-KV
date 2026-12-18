@@ -1255,7 +1255,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
   <div class="status-cell" id="st-sync" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-save" hidden aria-live="polite"></div>
   <div class="status-cell" id="st-xy" aria-label="Posição do cursor">—</div>
-  <div class="status-cell version">Beta - V132 · © 2026 Königsberger Vannucchi</div>
+  <div class="status-cell version">Beta - V133 · © 2026 Königsberger Vannucchi</div>
 </footer>
 
 <div class="shape-pop" id="shape-pop" role="menu" aria-label="Formas prontas" hidden>
@@ -1316,7 +1316,7 @@ body.eyedropping .stage,body.eyedropping .stage *{cursor:crosshair !important}
 (() => {
 'use strict';
 /* =====================================================================
-   KV Pranchas V132 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
+   KV Pranchas V133 — diagramação vetorial multi-folha (Fabric.js 5.3.0)
    Unidade interna: ponto (1/72 in). Folhas empilhadas na vertical.
    ===================================================================== */
 const $ = s => document.querySelector(s);
@@ -3148,7 +3148,10 @@ fabric.Object.prototype._renderFill = function (ctx) {
 /* no PDF vetorial e no SVG: a hachura vira linhas/pontos de verdade, recortados pelo contorno da forma */
 function hatchSVG(o) {
   const g = hatchGeom(o), id = 'kvh' + uid(), h = o.kvHatch;
-  const shape = [].concat(o._toSVG()).join('').replace('COMMON_PARTS', o.fillRule === 'evenodd' ? ' clip-rule="evenodd" ' : ' ');
+  let shape = [].concat(o._toSVG()).join('').replace('COMMON_PARTS', o.fillRule === 'evenodd' ? ' clip-rule="evenodd" ' : ' ');
+  /* V133: traçados (path: recortes/uniões, curvas) têm as coordenadas deslocadas por pathOffset — o Fabric aplica isso só no
+     toSVG completo; sem isso o recorte da hachura ficava fora do lugar e a hachura sumia no PDF */
+  if (o.path && o.pathOffset && !/^\s*<path[^>]*\stransform=/.test(shape)) shape = shape.replace(/<path\b/, `<path transform="translate(${-o.pathOffset.x} ${-o.pathOffset.y})"`);
   const col = new fabric.Color(o.fill && o.fill !== 'transparent' ? o.fill : 'rgba(0,0,0,1)'), f = n => +n.toFixed(3);
   let d = '';
   g.segs.forEach(s => { d += `M${f(s[0])} ${f(s[1])}L${f(s[2])} ${f(s[3])}`; });
